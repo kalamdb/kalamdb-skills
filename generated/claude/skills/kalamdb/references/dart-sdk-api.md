@@ -57,14 +57,15 @@ Method tables for `kalam_link` / `KalamClient`. Overview: [dart-sdk.md](dart-sdk
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `liveEvents(sql, {...})` | `Stream<ChangeEvent>` | Raw events |
+| `liveEventsWithAck(sql, {...})` | `Stream<LiveEventDelivery>` | Commit rows/checkpoint locally, then `delivery.acknowledge()` |
 | `live<T>(sql, {...})` | `Stream<List<T>>` | Materialized rows |
 | `liveTable<T>(name, {...})` | `Stream<List<T>>` | `SELECT * FROM name` |
 
-Options: `batchSize`, `lastRows`, `from`/`SeqId`, `subscriptionId`, `limit`, `keyColumns`, `mapRow`, `onCheckpoint`, `onError` (events only).
+Options: `batchSize`, `lastRows`, `from`/`VersionId`, `subscriptionId`, `limit`, `keyColumns`, `mapRow`, `onCheckpoint`, `onError` (events only).
 
 Cancel via `StreamSubscription.cancel()` — no `.stop()`.
 
-`live()` has **no** `params` arg; bind in SQL `WHERE` or use `query()` for parameterized reads.
+Durable stream options also include `versionDomain`, `snapshotCursor`, and `params`. Persist the domain with the live cursor; use an opaque snapshot token while initial sync is incomplete. See [dart-sdk.md](dart-sdk.md) for acknowledgement ordering.
 
 ## Connection
 

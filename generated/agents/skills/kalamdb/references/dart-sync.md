@@ -49,7 +49,7 @@ runApp(KalamScope(kalam: kalam, child: app));
 `Kalam.open()` uses `KalamFlutterDatabaseFactory` unless you pass `databaseFactory`. That factory calls `drift_flutter.driftDatabase(name: identity.databaseName, native: DriftNativeOptions(shareAcrossIsolates: true))`.
 
 - **One SQLite file per account:** `KalamAccountIdentity(serverUrl, namespace, subject)`. Name is `kalam_sync_<fnv1a64(url|ns|subject)>`. Switching users must `dispose()` and `open()` with the new `subject` — never reuse another user's file.
-- **Drift owns sync internals**, not your app schema. `@DriftDatabase` `KalamSyncDatabase` tables: `kalam_cached_rows`, `kalam_actions`, `kalam_action_steps`, `kalam_checkpoints`, `kalam_row_states` (schemaVersion 3).
+- **Drift owns sync internals**, not your app schema. `@DriftDatabase` `KalamSyncDatabase` tables: `kalam_cached_rows`, `kalam_actions`, `kalam_action_steps`, `kalam_checkpoints`, `kalam_row_states`, `kalam_sync_leases` (schemaVersion 4).
 - **App tables** come from `kalam schema gen --languages dart` → `KalamTables.*` + row codecs. Bind with `kalam.table(KalamTables.todos)`. Do not hand-write Drift `@DataClassName` models that duplicate `schema.sql`.
 - `insert`/`update`/`delete` apply the local row and enqueue DML in **one Drift transaction**. Applied server row + sequence checkpoint are another transaction. ACK happens only after that commit (`kalam_link.liveEventsWithAck`).
 - `watch()` / `watchWithSyncState()` read SQLite. They keep working offline.
@@ -96,3 +96,19 @@ await Kalam.catchUp(
 Example: [examples/dart-sync.md](../examples/dart-sync.md).
 Repo example: `link/sdks/dart/sync/example`.
 
+
+## Durable synchronization and background work
+
+Use a server and SDK built from the same durable-sync protocol revision (WebSocket domain descriptor 2). Durable sync supports USER and SHARED tables. STREAM remains ephemeral and rejects this mode.
+
+Persist the **version domain and query/parameter identity with the cursor**, in the same SQLite transaction as the projection. The server domain includes persisted table/schema history and scope, supported-restore identity, and the bound shared-table authorization context. Treat `snapshotCursor` as opaque JSON. Snapshot page versions and replay scan versions are separate; only the final reconciliation barrier completes initial sync. Do not replace this with `MAX(_version)` on current rows.
+
+- `Kalam.catchUp` resumes an interrupted initial snapshot automatically. With no checkpoint it builds the initial projection and waits for its confirmed completion barrier.
+- Initial synchronization scans baseline rows, then replays concurrent mutations (full postimages/deletes). Pages are partial until the final barrier; do not promise a frozen historical view of every page.
+- A stale domain, changed query, missing session, or expired history requires a replacement snapshot. Table consumers reset stale cached rows transactionally while keeping pending local writes. Custom projection consumers must provide a transactional `reset` callback. Event side effects cannot be reconstructed from a snapshot; surface the failure when reset is unavailable.
+- A schema-v3 database migrates to v4. Custom databases must call `migrateKalamSyncV4` in their migration. Legacy numeric-only checkpoints trigger replacement rather than guessed domain association.
+- Import `package:kalam_sync/workmanager.dart` for the optional Android adapter. Initialize a top-level `@pragma('vm:entry-point')` dispatcher, resolve fresh credentials inside the worker, and use the same account/database identity as the foreground app.
+- Schedule unique work per account with network constraints. Run one bounded `catchUp` pass and retry when `result.hasMore`; Android scheduling is best effort. Do not place access tokens in WorkManager input data.
+- Forward the worker cancellation token into `Kalam.catchUp`. SQLite consumer leases and a heartbeat fence foreground/headless overlap; a stopped worker may finish its in-flight SQLite transaction but cannot ACK uncommitted work.
+
+Snapshot session metadata survives restart on the same server. A different replica without that session explicitly expires it and triggers replacement. Replay retention is finite; never promise indefinite event history or exactly-once external effects.
