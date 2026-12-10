@@ -6,7 +6,7 @@ For new Flutter apps prefer **`kalam_sync`** (Drift + SQLite cache): [dart-sync.
 
 **API tables:** [dart-sdk-api.md](dart-sdk-api.md) (open only when calling methods).
 
-Sources: `link/sdks/dart/lib/src/kalam_client.dart`, `link/kalam-link-dart/`.
+Sources: `link/sdks/dart/link/lib/src/kalam_client.dart`, `link/kalam-link-dart/`.
 
 ## Install
 
@@ -46,3 +46,11 @@ Do not add server bootstrap/health-check helpers in Dart. Use CLI/`kalam init` a
 Example: [examples/dart-sdk.md](../examples/dart-sdk.md).
 
 Repo examples: prefer `kalam init --languages dart --template simple-live`. Protocol demos: `dart run example/simple-events/main.dart`, `example/chat-app/main.dart`. Flutter local-first: `link/sdks/dart/sync/example`.
+
+## Durable event consumption
+
+Use `liveEventsWithAck(sql, from:, versionDomain:, snapshotCursor:, params:)` for a transaction-backed consumer. Use either `from` plus its exact `versionDomain`, or `snapshotCursor` plus its domain. A numeric version by itself is not a safe persisted checkpoint.
+
+For each `LiveEventDelivery`, apply its rows and checkpoint metadata in one local transaction, then `await delivery.acknowledge()`. Initial/replay page markers need acknowledgement even when empty. Do not ACK only the last visible row: a filtered page may carry a newer scan watermark. The SDK routes row ACKs and page ACKs separately.
+
+`AckEvent` and `InitialDataBatch` expose `versionDomain`, `snapshotCursor`, `lastSeqId`, and `snapshotFence`. Persist page tokens on `InitialDataBatch`, never the preceding registration ACK. Treat tokens as opaque; preserve integer versions exactly. Prefer `kalam_sync` when you need migration, cache replacement, leases, or background recovery already implemented.
