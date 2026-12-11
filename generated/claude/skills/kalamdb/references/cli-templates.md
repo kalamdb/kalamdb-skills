@@ -112,14 +112,14 @@ Init always **also** writes:
 - `kalam.toml` with schema generation paths (e.g. `src/generated/kalam.ts`)
 - Migration directory and server config (local mode)
 
-After init, `kalam dev` applies schema and regenerates ORM types — templates should import from the generated path, not duplicate schema types by hand. For app-owned tables, prefer explicit `CREATE USER TABLE` / `CREATE STREAM TABLE` declarations in `schema.sql` over bare `CREATE TABLE` plus later assumptions.
+After init, `kalam dev` applies schema and regenerates ORM types — templates should import from the generated path, not duplicate schema types by hand. For app-owned tables, set `WITH (TYPE = 'USER'|'SHARED'|'STREAM')`. `CREATE USER TABLE` is rejected. A bare `CREATE TABLE` defaults to SHARED.
 
 ## Extending a Template (Not Replacing)
 
 After `kalam init --template <id>`:
 
-1. Edit `schema.sql` first — add explicit `CREATE USER TABLE` / `CREATE SHARED TABLE` / `CREATE STREAM TABLE`
-2. After any `CREATE SHARED TABLE`, add `CREATE POLICY` in the same file (FORCE RLS, default-deny)
+1. Edit `schema.sql` first — `CREATE TABLE ... WITH (TYPE = 'USER'|'SHARED'|'STREAM')`
+2. After any `TYPE = 'SHARED'` table, add `CREATE POLICY` in the same file (FORCE RLS, default-deny)
 3. Let `kalam dev` or `kalam schema gen` regenerate ORM output (`ns_table` + `"ns.table"`)
 4. Implement features against generated tables/types; do not create hand-written duplicate row models first
 5. Create topics/sources from setup scripts or idempotent worker startup SQL

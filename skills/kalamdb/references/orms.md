@@ -8,8 +8,9 @@ KalamDB does **not** ship Prisma, TypeORM, Kysely, Diesel, SeaORM, SQLAlchemy, o
 | Dart / Flutter | `kalam_sync` | Drift + SQLite on device | Local-first Flutter. App schema is `KalamTableSpec`, not hand-written Drift tables |
 | Dart live SQL only | `kalam_link` | None (no local DB) | One-shot queries / live streams without an offline cache |
 | Rust | **None** — `kalam-client` | SQL strings | Services and workers |
-| Python | **None** — `kalamdb` (`pip install kalamdb`) | SQL strings | Scripts and services |
-| PostgreSQL | **None** — `pg_kalam` FDW | Foreign tables | Query Kalam from Postgres; not an app ORM |
+| Python | Generated row types from `kalam schema gen --languages python` (`kalamdb.schema`). Not a third-party ORM | SQL strings or generated tables | Scripts and services. If the published `kalamdb` package lags 0.9, use PGWire with `psycopg` |
+| PostgreSQL drivers | **None** — PGWire | KalamDB's own engine | `psql`, `pg`, `psycopg`, JDBC against the wire listener. See [postgres.md](postgres.md) |
+| `pg_kalam` | **None** — FDW | Foreign tables on a separate PostgreSQL server | Bridge an existing Postgres into KalamDB. Not native PGWire |
 
 Not ORMs: `@kalamdb/react` (live UI hooks on the client/ORM), `@kalamdb/consumer` (topic workers), Admin UI.
 
@@ -20,7 +21,7 @@ Schema-first for every ORM path: edit `schema.sql` → `kalam schema gen` / `kal
 - Driver: `drizzle(kalamDriver(client))` from `drizzle-orm/pg-proxy`.
 - Table helpers: `kTable.user` / `kTable.shared` / `kTable.stream` / `kTable.system` (not raw `pgTable`).
 - Shared tables still need `CREATE POLICY` in SQL — the helper only tags the Drizzle table type.
-- FILE writes: `kalamFile(name, blob)` in `.values()` / `.set()`.
+- FILE writes: `kalamFile(name, blob)` in `.values()` / `.set()` on hand-authored `file()` columns. Generated FILE columns use `sql.raw('FILE("upload")')` with `queryWithFiles`.
 - Workers: `executeAsUser(client, db.insert(...), userId)` for **USER**-table writes. Signature is `(client, sqlOrBuilder, user)` — not a callback.
 - Shared-table worker writes: Drizzle `db.update(...)` under a `TO service` policy. `executeAsUser` does not rewrite shared `CURRENT_USER`.
 - Namespace: single-namespace gen uses `configureKalamOrm({ namespace: 'app' })`.

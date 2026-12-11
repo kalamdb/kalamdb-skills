@@ -11,8 +11,10 @@ Sources: `link/sdks/dart/sync/`, `link/sdks/dart/generator/`.
 ## Install
 
 ```yaml
-kalam_sync: ^0.6.0-rc.0
+kalam_sync: ^0.9.0
 ```
+
+Published `kalam_sync` 0.9.0 matches the 0.9.x server. `kalam_sync_generator` may still be behind on pub.dev; generate table codecs with `kalam schema gen --languages dart` from the 0.9.1 CLI.
 
 Import: `package:kalam_sync/kalam_sync.dart`.
 

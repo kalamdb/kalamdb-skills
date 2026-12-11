@@ -9,11 +9,11 @@ Sources: `link/sdks/rust/`, `link/link-common/src/client/`.
 ## Install
 
 ```toml
-kalam-client = "0.5"
+kalam-client = "0.9.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-Workspace version: `0.5.2-rc.2`. Path dep: `link/sdks/rust`.
+Workspace version: `0.9.1`. Path dep: `link/sdks/rust`. The crates.io publish can lag the GitHub release. If `0.9.1` is not on crates.io yet, use the matching checkout or PGWire (`tokio-postgres`) instead of an older crate. See [postgres.md](postgres.md).
 
 ## Features
 

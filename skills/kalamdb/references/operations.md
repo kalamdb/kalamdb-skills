@@ -21,6 +21,7 @@ Use this file for server lifecycle, Docker, cluster, health, deployment, and run
 cd backend
 cp server.example.toml server.toml
 cargo run --bin kalamdb-server
+# Admin UI: cargo run --bin kalamdb-server --features embedded-ui
 ```
 
 Default source-run HTTP URL: `http://127.0.0.1:2900`.
@@ -40,14 +41,27 @@ Useful env overrides:
 
 Single-node Docker config lives under `docker/run/single/`.
 
-The Dart SDK quick path downloads the compose file directly and starts it with a generated JWT secret:
+The single-node compose file starts without a JWT setting. The server writes `/data/secrets/jwt.key` on first start and reuses it. A cluster still needs one shared secret:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/kalamdb/KalamDB/main/docker/run/single/docker-compose.yml -o docker-compose.yml
-KALAMDB_JWT_SECRET="$(openssl rand -base64 32)" docker compose up -d
+docker compose up -d
+
+export KALAMDB_JWT_SECRET="$(openssl rand -base64 32)"
+docker compose -f docker/run/cluster/docker-compose.yml up -d
 ```
 
 The default Docker endpoint in public docs is usually `http://localhost:8088`; source runs use `http://localhost:2900`.
+
+## 0.9 data directory
+
+0.9.1 does not open a pre-0.9 data directory in place. Storage, Raft, and WebSocket frames moved. Start 0.9 with an empty directory, or export from the old server and import into the new one. A clustered upgrade needs a coordinated full restart for OpenRaft 0.10. WebSocket `serialization=msgpack` is rejected.
+
+For a local reset of the current directory:
+
+1. Stop the server (`kalam down`, or Ctrl+C when `kalam dev` started it).
+2. Delete `storage.data_path` (default `./data`; CLI projects `kalam/server/data`; or `KALAMDB_DATA_DIR`).
+3. Restart and re-apply schema through `kalam dev` or `kalam db migrate`. Do not point the new binary at the old RocksDB directory.
 
 ## Health
 

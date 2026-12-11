@@ -40,15 +40,15 @@ User actions in React insert rows → KalamDB publishes topic events → agent c
 
 | Goal | Tables | Template |
 |------|--------|----------|
-| Personal assistant / ChatGPT clone | `CREATE USER TABLE` conversations/messages + `CREATE STREAM TABLE` tokens. No `CREATE POLICY`. No fake `user_id`. | `react-ai-chat` |
-| Multi-user rooms (Slack-like) | `CREATE SHARED TABLE` rooms, members, messages + `CREATE POLICY` with `CURRENT_USER` membership `IN` subqueries | `chat-with-ai` |
+| Personal assistant / ChatGPT clone | `TYPE = 'USER'` conversations/messages + `TYPE = 'STREAM'` tokens. No `CREATE POLICY`. No fake `user_id`. | `react-ai-chat` |
+| Multi-user rooms (Slack-like) | `TYPE = 'SHARED'` rooms, members, messages + `CREATE POLICY` with `CURRENT_USER` membership `IN` subqueries | `chat-with-ai` |
 
 ## AI Assistant Chat Rule
 
 When asked to build an AI assistant or ChatGPT-like chat app (**one user, private threads**), always include:
 
-- direct `CREATE USER TABLE` declarations for `conversations` and `messages`
-- a direct `CREATE STREAM TABLE` declaration for token/typing rows, for example `message_streams` or `typing_tokens`
+- `CREATE TABLE ... WITH (TYPE = 'USER')` for `conversations` and `messages`
+- `CREATE TABLE ... WITH (TYPE = 'STREAM', TTL_SECONDS = ...)` for token/typing rows, for example `message_streams` or `typing_tokens`
 - visible frontend thinking/typing state before the first token
 - live token streaming to the frontend by inserting one stream row per token
 - a topic consumed by the agent and a source from the user-message table, for example `agent_messages` sourced from `messages ON INSERT`
@@ -86,14 +86,14 @@ Before writing React components, agent code, or hand-authored model files, edit 
 Use direct table-type DDL in app schemas:
 
 ```sql
-CREATE USER TABLE conversations (
+CREATE TABLE conversations (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
   created_at TIMESTAMP DEFAULT NOW(),
   updated_at TIMESTAMP DEFAULT NOW()
-);
+) WITH (TYPE = 'USER');
 
-CREATE USER TABLE messages (
+CREATE TABLE messages (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   role TEXT NOT NULL,
@@ -101,9 +101,9 @@ CREATE USER TABLE messages (
   status TEXT NOT NULL DEFAULT 'sent',
   parent_message_id TEXT,
   created_at TIMESTAMP DEFAULT NOW()
-);
+) WITH (TYPE = 'USER');
 
-CREATE STREAM TABLE message_streams (
+CREATE TABLE message_streams (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   message_id TEXT NOT NULL,
@@ -111,14 +111,12 @@ CREATE STREAM TABLE message_streams (
   token TEXT NOT NULL,
   state TEXT NOT NULL,
   created_at TIMESTAMP DEFAULT NOW()
-) WITH (
-  TTL_SECONDS = 300
-);
+) WITH (TYPE = 'STREAM', TTL_SECONDS = 300);
 ```
 
 Do not create a local `users` table for the chat user. The authenticated KalamDB user is already the user, and USER tables isolate rows per authenticated user. If a service agent writes into USER tables on behalf of the original user, use `executeAsUser()` with `change.user` after verifying the worker role is authorized.
 
-With `dev.watch = true`, edits to `schema.sql` trigger migration creation, apply, and ORM regeneration automatically. If the pipeline creates `kalam/migrations/_draft.sql`, review it and seal it with `kalam migration seal`; `kalam dev --force` then applies the numbered migration.
+With `dev.watch = true`, edits to `schema.sql` trigger migration creation, apply, and ORM regeneration automatically. If the pipeline creates `kalam/migrations/_draft.sql`, review it and seal it with `kalam db migration seal`; `kalam dev --force` then applies the numbered migration.
 
 ## 3. Use generated ORM types, then add React and agent code
 
@@ -360,7 +358,7 @@ Vite exposes only `VITE_*` vars to the browser.
 | Step | Command / file |
 |------|----------------|
 | Scaffold | `kalam init --yes ...` |
-| Schema tables first | `schema.sql` with `CREATE USER TABLE` / `CREATE STREAM TABLE` |
+| Schema tables first | `schema.sql` with `WITH (TYPE = 'USER'|'STREAM')` |
 | Generated ORM source of truth | `src/generated/kalam.ts` |
 | Topic + source | setup script or idempotent agent startup SQL |
 | Dev orchestration | `kalam.toml` → `[dev.processes]` app + agent |
@@ -375,7 +373,7 @@ Vite exposes only `VITE_*` vars to the browser.
 3. Prefer `kalam init --template <id>` → customize → `kalam dev` over manual server + separate watchers.
 4. Start by editing `schema.sql`; do not start with hand-written model files, row factories, duplicate row interfaces, or `src/**/model.ts` mirrors of generated tables.
 5. Share one generated ORM file across React and the agent; generated types are the row source of truth.
-6. For AI assistant chat, use `CREATE USER TABLE` for conversation/message rows and `CREATE STREAM TABLE` for thinking/token rows.
+6. For AI assistant chat, use `TYPE = 'USER'` for conversation/message rows and `TYPE = 'STREAM'` for thinking/token rows.
 7. Do not add app-level `users` tables or `user_id` tenancy columns for USER-table chat data.
 8. Create topics/sources outside workflow `schema.sql` until the schema pipeline accepts topic DDL.
 9. Add `[dev.processes].agent` (or any name) — the key becomes the log prefix.

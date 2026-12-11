@@ -1,6 +1,6 @@
 ---
 name: kalamdb
-description: KalamDB router skill — open ONE targeted reference after routing. Covers CLI, Rust/Dart (kalam_sync Drift/SQLite)/TypeScript (Drizzle ORM), SQL, shared-table RLS, auth, ops, and PG extension.
+description: KalamDB router skill — open ONE targeted reference after routing. Use for Postgres-compatible SQL and PGWire, kalam dev, schema sync, CLI, Rust/Dart/TypeScript/Python clients, RLS, auth, ops, and the separate pg_kalam extension. Release 0.9.1.
 license: Apache-2.0
 compatibility: codex, claude-code, opencode, agent-skills
 metadata:
@@ -27,11 +27,15 @@ Router only. **Do not preload all references.**
 - Prefer owning crate/abstraction; follow storage boundaries and `TableId` conventions.
 - No SQL rewrite passes in hot paths.
 - Update this skill when user-facing CLI, SQL, SDK, or runbook behavior changes.
+- **Release 0.9.1:** install the CLI and server from that release together. Use a fresh data directory; do not reuse a pre-0.9 directory. Cohort and PGWire limits: [postgres.md](references/postgres.md).
+- **Postgres SQL:** `CREATE SCHEMA`, then `CREATE TABLE ... WITH (TYPE = 'USER'|'SHARED'|'STREAM')`. `CREATE USER TABLE` is rejected (`CREATE USER` creates an identity). Omitting `TYPE` defaults to SHARED. `CREATE NAMESPACE` remains an alias of `CREATE SCHEMA`. Guide: [postgres.md](references/postgres.md).
+- **USER vs SHARED:** default private data to `TYPE = 'USER'` (no `CREATE POLICY`, no fake `user_id`). Use `TYPE = 'SHARED'` only when several principals must see the same rows, and add `CREATE POLICY` in the same change. There is no `ACCESS_LEVEL`. Details: [rls-policies.md](references/rls-policies.md).
+- **Functions vs procedures:** return values use `CREATE FUNCTION ... RETURNS` and `SELECT`. Procedures use `CALL` and `OUT`/`INOUT` and cannot declare `RETURNS`.
+- **Schema sync:** edit `schema.sql`, then `kalam dev` (agents: `kalam dev --agent`). It diffs the baseline, maintains `_draft.sql`, applies numbered migrations, and runs `kalam schema gen`. There is no `kalam schema watch` or `kalam schema pull`. Do not use `kalam --watch-schema`. Details: [schema-sync.md](references/schema-sync.md).
 - **Template-first:** for new apps, pick the closest `kalam init --template` scaffold and extend it — do not build equivalent boilerplate from scratch when a template exists. Chat + agent apps: `--template chat-with-ai` or `react-ai-chat`. Catalog: [cli-templates.md](references/cli-templates.md).
 - **Schema-first:** for app work, edit `schema.sql` before writing app/domain code, run generation, and treat generated SDK/ORM types as source of truth. Do not hand-write duplicate row models first.
-- **USER vs SHARED:** default to `CREATE USER TABLE` for private data (no `CREATE POLICY`, no fake `user_id`). Use `CREATE SHARED TABLE` only when several principals must see the same rows, and add `CREATE POLICY` in the same change. There is no `ACCESS_LEVEL`. Details: [rls-policies.md](references/rls-policies.md).
-- **AI assistant chat:** always include visible thinking/typing and frontend token streaming. Use direct `CREATE USER TABLE` for conversation/message rows, direct `CREATE STREAM TABLE` for token rows, and a topic/source from user message inserts for the agent. Do not add an app `users` table or fake `user_id` tenancy columns for authenticated USER-table data; KalamDB auth already supplies the user identity.
-- PostgreSQL extension and PostgreSQL wire sessions use the shared backend session manager; HTTP SQL remains request-scoped. Do not add transport-specific transaction authorities or duplicate metadata stores for client catalog compatibility.
+- **AI assistant chat:** always include visible thinking/typing and frontend token streaming. Use `WITH (TYPE = 'USER')` for conversation/message rows, `WITH (TYPE = 'STREAM', TTL_SECONDS = ...)` for token rows, and a topic/source from user message inserts for the agent. Do not add an app `users` table or fake `user_id` tenancy columns for authenticated USER-table data; KalamDB auth already supplies the user identity.
+- **PGWire vs `pg_kalam`:** `psql` and PostgreSQL drivers connect to KalamDB's wire listener. `pg_kalam` is an FDW on a separate PostgreSQL server. Wire sessions and the FDW share the backend session manager; HTTP SQL stays request-scoped. Do not add transport-specific transaction authorities or a second catalog store.
 
 ## Task Router
 
@@ -39,8 +43,9 @@ Router only. **Do not preload all references.**
 |------|-----------|------------|---------|
 | New project / `kalam init` | [cli-init.md](references/cli-init.md) + [cli-templates.md](references/cli-templates.md) | — | [cli-templates.md](examples/cli-templates.md) |
 | Local dev / `kalam dev` | [cli-dev.md](references/cli-dev.md) | — | [cli-workflows.md](examples/cli-workflows.md) |
+| Schema sync / migrations / `kalam schema gen` | [schema-sync.md](references/schema-sync.md) | — | [cli-workflows.md](examples/cli-workflows.md) |
 | Full-stack React + agent | [cli-templates.md](references/cli-templates.md) + [cli-dev.md](references/cli-dev.md) | — | [full-stack-react-agent.md](examples/full-stack-react-agent.md) |
-| Migrations, link, status | [cli-lifecycle.md](references/cli-lifecycle.md) | — | [cli-workflows.md](examples/cli-workflows.md) |
+| Migrations, `up`/`down`/`status`/`logs`, reset, seed | [cli-lifecycle.md](references/cli-lifecycle.md) | — | [cli-workflows.md](examples/cli-workflows.md) |
 | `kalam.toml` config | [kalam-toml.md](references/kalam-toml.md) | — | [kalam.toml](examples/kalam.toml) |
 | SQL shell, `kalam login`, flags | [cli.md](references/cli.md) | — | [cli-workflows.md](examples/cli-workflows.md) |
 | Rust app / `kalam-client` | [rust-sdk.md](references/rust-sdk.md) | [rust-sdk-api.md](references/rust-sdk-api.md) | [rust-sdk.md](examples/rust-sdk.md) |
@@ -54,14 +59,17 @@ Router only. **Do not preload all references.**
 | TypeScript React live UI | [typescript-react.md](references/typescript-react.md) | — | [typescript-react.md](examples/typescript-react.md) |
 | Topic workers (TS) | [typescript-consumer.md](references/typescript-consumer.md) | — | [typescript-consumer.md](examples/typescript-consumer.md) |
 | SQL syntax / DDL | [sql-syntax.md](references/sql-syntax.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
+| Postgres SQL / PGWire / `psql` / drivers | [postgres.md](references/postgres.md) | — | — |
+| Indexes / `CREATE INDEX` | [indexes.md](references/indexes.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
+| `CREATE TYPE` / named types | [types.md](references/types.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
+| Server functions / `CREATE FUNCTION` / `CREATE PROCEDURE` | [server-functions.md](references/server-functions.md) | — | [server-functions.md](examples/server-functions.md) |
 | Shared tables / `CREATE POLICY` / RLS | [rls-policies.md](references/rls-policies.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
 | Auth / RBAC / JWT | [auth.md](references/auth.md) | — | — |
 | Server `server.toml` | [server-configuration.md](references/server-configuration.md) | — | [server-configuration.toml](examples/server-configuration.toml) |
 | REST / WebSocket protocol | [api-websocket.md](references/api-websocket.md) | — | — |
 | Architecture / crate map | [architecture.md](references/architecture.md) | — | — |
 | Ops / cluster | [operations.md](references/operations.md) | — | — |
-| PostgreSQL extension | [pg-extension.md](references/pg-extension.md) | — | [pg-extension.md](examples/pg-extension.md) |
-| PostgreSQL wire / client catalog / `pg_catalog` | [server-configuration.md](references/server-configuration.md) + [architecture.md](references/architecture.md) | — | — |
+| `pg_kalam` FDW on an existing PostgreSQL server | [pg-extension.md](references/pg-extension.md) | — | [pg-extension.md](examples/pg-extension.md) |
 | Tests / benchmarks | [testing.md](references/testing.md) | — | — |
 | Debugging | [troubleshooting.md](references/troubleshooting.md) | — | — |
 | Choosing integration surface | [integrations.md](references/integrations.md) | — | — |
@@ -76,7 +84,10 @@ kalam init --list-templates --json
 kalam init --yes --template <id> --languages typescript --package-manager npm
 kalam dev start --agent
 kalam -c "<SQL>" --json --url http://127.0.0.1:2900 --user root --password kalamdb123
+psql -h 127.0.0.1 -p 5432 -U root -d kalam
 ```
+
+Install the 0.9.1 CLI and server together: `curl -fsSL https://kalamdb.org/install.sh | sh -s -- --version 0.9.1`. HTTP stays on 2900. PGWire is the separate listener `kalam up` prints (`postgres://localhost:5432` by default).
 
 Do not guess template ids. `--list-templates --json` is the catalog. Next command is in the `next` field.
 
@@ -86,11 +97,12 @@ Inspect live schema with `information_schema` rather than inferring it from gene
 
 ```bash
 cd backend && cargo run --bin kalamdb-server
+# Admin UI: cargo run --bin kalamdb-server --features embedded-ui
 cd cli && cargo build --release && cargo test --test smoke
 cargo nextest run
 ```
 
-New app: `kalam init --list-templates --json` → pick id → `kalam init --yes --template <id> ...` → `kalam dev start --agent`. Extend the scaffold; avoid rebuilding from scratch.
+New app: `kalam init --list-templates --json` → pick id → `kalam init --yes --template <id> ...` → `kalam dev --agent`. Extend the scaffold; avoid rebuilding from scratch.
 
 ## Repo-Local Deep Skills
 

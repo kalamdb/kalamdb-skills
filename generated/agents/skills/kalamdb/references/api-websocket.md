@@ -104,6 +104,8 @@ Ack accepts `topic_id`, `group_id`, `partition_id`, and `upto_offset`.
 
 Endpoint: `ws://<host>:2900/v1/ws`.
 
+JSON text is the default (`serialization=json` or no parameter). `serialization=domain` selects the KDOM binary frame. `serialization=msgpack` is rejected. Gzip can wrap the encoded payload; `compress=false` disables it. Bootstrap authentication can be JSON text. Domain-mode clients may send raw or gzip-wrapped KDOM. JSON-mode binary client requests receive `UNSUPPORTED_DATA`.
+
 The HTTP upgrade can happen before auth. The client must then send:
 
 ```json
@@ -141,3 +143,12 @@ This includes failures before the WebSocket is created, not just protocol-level 
 - WebSocket construction failures and refused connections
 
 The shared client marks these as recoverable or fatal so SDK wrappers can preserve one connection error model across app clients, consumer clients, and `runConsumer()`.
+## SHARED table ownership and resume domains
+
+Clustered servers default to `shared_shards = 4`. Each SHARED table owns exactly one Raft group. CREATE persists `table_options.shared_shard_id` and a fresh `history_incarnation` in replicated table metadata. Increasing the configured count places new tables across the expanded set; existing owners do not change. Do not remove a shard that owns tables. Legacy metadata without an owner stays on shard 0. Moving existing data requires explicit export/import into a fresh history.
+
+`_version = (raft_log_index << 16) | ordinal` is ordered only within its table's domain. Different tables on the same shard can interleave, so per-table versions can have gaps. Transactions spanning different owner groups are rejected.
+
+A SHARED subscription acknowledgement includes `batch_control.version_domain` with `history_incarnation`, `table_id`, `scope_id` (the shared owner), and `partition_id` (currently null). Persist this complete envelope together with the last safely consumed version. Resume by supplying both `options.from` and `options.version_domain`. Missing envelopes, another table/group/history, and unsupported partitions are rejected as stale cursors. Take a fresh snapshot after `CURSOR_EXPIRED`; do not reuse the old domain.
+
+The Rust transport preserves the acknowledgement domain for automatic reconnect. In TypeScript, use `versionDomain` with `from` when restoring a persisted checkpoint; it serializes as `version_domain`. Treat the domain as opaque and never infer it from the numeric version.

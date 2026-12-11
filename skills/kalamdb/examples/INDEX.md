@@ -17,7 +17,8 @@ Open **one** example matching your task. Router: [SKILL.md](../SKILL.md).
 | [typescript-orm.md](typescript-orm.md) | Drizzle `@kalamdb/orm` |
 | [typescript-react.md](typescript-react.md) | React live hooks |
 | [typescript-consumer.md](typescript-consumer.md) | Topic consumer |
-| [sql-patterns.md](sql-patterns.md) | USER vs SHARED vs STREAM, `CREATE POLICY` when-to-use, upsert, topics |
+| [sql-patterns.md](sql-patterns.md) | USER vs SHARED vs STREAM, `CREATE POLICY`, indexes, `CREATE TYPE`, upsert, topics |
+| [server-functions.md](server-functions.md) | Bodyless `CREATE FUNCTION` + `functions/src` TypeScript |
 | [pg-extension.md](pg-extension.md) | PostgreSQL FDW |
 | [agent-change-checklist.md](agent-change-checklist.md) | Before committing |
 | [server-configuration.toml](server-configuration.toml) | `server.toml` template |

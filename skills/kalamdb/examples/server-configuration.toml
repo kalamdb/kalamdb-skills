@@ -12,6 +12,11 @@ workers = 0
 api_version = "v1"
 enable_http2 = true
 
+[postgres_wire]
+enabled = true
+host = "127.0.0.1"
+port = 5432
+
 [storage]
 data_path = "./data"
 shared_tables_template = "{namespace}/{tableName}"

@@ -1,6 +1,6 @@
 # `kalam.toml` Reference
 
-Project configuration for workflow commands (`kalam init`, `kalam dev`, `kalam migration`, `kalam schema`, `kalam db`, `kalam status`, `kalam link`). Secrets belong in `~/.kalam/` — not in this file.
+Project configuration for workflow commands (`kalam init`, `kalam dev`, `kalam schema`, `kalam db`, `kalam status`, `kalam link`). Secrets belong in `~/.kalam/` — not in this file.
 
 Sources: `cli/src/workflow/project/config.rs`, `cli/templates/scaffold/default/kalam.toml.template`.
 
@@ -11,17 +11,19 @@ my-app/
 ├── kalam.toml
 ├── schema.sql
 ├── .env / .env.example
+├── .kalam/                   # runtime (gitignored): data, logs, run/instance.json
 ├── kalam/
-│   ├── migrations/           # default; override with project.kalam_dir
+│   ├── migrations/
+│   ├── seed.sql              # development fixtures
 │   ├── .schema-baseline.sql
 │   ├── .gitignore
-│   ├── cli/logs/kalam.log    # workflow log when [logging].file = true
-│   └── server/
-│       ├── server.toml       # local server config (local mode)
+│   ├── cli/logs/kalam.log
+│   └── server/               # honored when it already exists
+│       ├── server.toml
 │       ├── data/
 │       └── logs/
-├── src/generated/kalam.ts    # when TypeScript enabled
-└── lib/generated/kalam.dart  # when Dart enabled
+├── src/generated/kalam.ts
+└── lib/generated/kalam.dart
 ```
 
 `project.kalam_dir` (default `kalam`) relocates the whole `kalam/` tree.
@@ -32,18 +34,21 @@ my-app/
 [project]
 name = "my-app"
 default_env = "dev"
+server_version = "0.9.1"   # pinned kalamdb-server; cached in ~/.kalam/bin/<version>/
 package_manager = "pnpm"   # TypeScript only: npm | pnpm | yarn | bun
 
 [connection.dev]
 url = "http://localhost:2900"
 namespace = "my_app"
+purpose = "development"     # development | staging | production
 
 [connection.prod]
 url = "https://db.example.com"
 namespace = "my_app"
+purpose = "production"
 
 [schema]
-mode = "sql"                 # sql | remote (remote init rejected today)
+mode = "sql"
 path = "schema.sql"
 watch = true
 languages = ["typescript", "dart"]
@@ -80,9 +85,10 @@ capture_process_output = true  # path defaults to kalam/cli/logs/kalam.log (inte
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
 | `name` | yes | — | Project name |
-| `default_env` | no | `dev` | Default environment for workflow commands |
+| `default_env` | no | `dev` | Default named environment for SQL/`dev`/`status`/`deploy`. `up`/`down`/`logs` stay on the local runtime |
 | `package_manager` | no | — | `npm`, `pnpm`, `yarn`, or `bun` — set by `kalam init` when TypeScript is selected |
-| `kalam_dir` | no | `kalam` | Relative path for migrations, server config, CLI logs, baselines |
+| `kalam_dir` | no | `kalam` | Relative path for migrations, fixtures, CLI logs, baselines |
+| `server_version` | no | CLI version | Compatible `kalamdb-server`; init pins the current CLI version |
 
 ### `[connection.<env>]`
 
@@ -90,6 +96,7 @@ capture_process_output = true  # path defaults to kalam/cli/logs/kalam.log (inte
 |-------|----------|-------------|
 | `url` | yes | KalamDB HTTP URL for this environment |
 | `namespace` | yes | Namespace id (normalized from project name at init) |
+| `purpose` | no | `development`, `staging`, or `production`. Inferred from the env name if omitted |
 
 Add environments with `kalam link --env <name> --url <url> --namespace <ns>`.
 
@@ -97,7 +104,7 @@ Add environments with `kalam link --env <name> --url <url> --namespace <ns>`.
 
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
-| `mode` | yes | — | `sql` (local file) or `remote` |
+| `mode` | yes | — | `sql`. Configs with `remote` fail validation |
 | `path` | when `mode = "sql"` | — | Schema source file (usually `schema.sql`) |
 | `watch` | no | `true` | Allow file-based schema watch (with `[dev].watch`) |
 | `languages` | no | `["typescript"]` | Codegen targets: `typescript`, `dart` (`flutter` is accepted as an alias for `dart`) |

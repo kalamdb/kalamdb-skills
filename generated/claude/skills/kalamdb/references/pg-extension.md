@@ -13,6 +13,8 @@ Use this file for `pg_kalam`, FDW work, pgrx builds, Docker artifacts, transacti
 
 ## Scope
 
+This file is the FDW on a separate PostgreSQL server. Connecting `psql` or a PostgreSQL driver directly to KalamDB is PGWire: [postgres.md](postgres.md).
+
 `pg_kalam` provides:
 
 - `CREATE EXTENSION pg_kalam;`

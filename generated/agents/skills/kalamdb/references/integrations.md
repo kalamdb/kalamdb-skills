@@ -17,15 +17,19 @@ Do not hand-build project layout when a template already covers the stack. Manua
 - Rust services and workers: `kalam-client` (`KalamLinkClient`)
 - Topic workers and agents: `@kalamdb/consumer` (TypeScript) or `kalam-client` with `consumer` feature (Rust). Shared topic sources still need `TO service` policies.
 - Flutter/Dart: `kalam init --languages dart` then `kalam_sync` (`Kalam.open`, Drift + SQLite). Live SQL only: `kalam_link` (`KalamClient`). Custom actions: `kalam_sync_generator`. Typed-layer map: [orms.md](orms.md).
-- Shared tables: `CREATE POLICY` — [rls-policies.md](rls-policies.md). Default new tables to `USER`. Mixed apps often pair `SHARED` rooms/tickets/orders with `USER` messages/notes/carts.
-- PostgreSQL: `pg_kalam` FDW and gRPC bridge
+- Shared tables: `CREATE TABLE ... WITH (TYPE = 'SHARED')` plus `CREATE POLICY` — [rls-policies.md](rls-policies.md). Default new tables to `TYPE = 'USER'`. Mixed apps often pair `SHARED` rooms/tickets/orders with `USER` messages/notes/carts. `CREATE USER TABLE` is rejected.
+- PostgreSQL clients: connect to KalamDB over PGWire (`psql`, `pg`, `psycopg`, JDBC). That is the Postgres-compatible path. Guide: [postgres.md](postgres.md).
+- Existing PostgreSQL server bridging into KalamDB: `pg_kalam` FDW. That is not the wire listener. Guide: [pg-extension.md](pg-extension.md).
+- Java services can connect directly over PGWire with pgJDBC. The Hibernate probe uses generated UUID or identity IDs, optimistic version checks, named prepared statements, and manually versioned or Hibernate-exported schemas. SELECT row locks are rejected because KalamDB does not implement pessimistic row locking. The sequence catalog supports metadata discovery and lists no standalone sequences. Qualify the exact Hibernate mappings on the deployed build.
 - AI/chat examples: `examples/react-ai-chat`, `examples/chat-with-ai`, `examples/summarizer-agent`
 
 ## Integration Rules
 
 - Preserve USER-table isolation; do not fake it with app-side filters.
 - Use service accounts and `executeAsUser()` for workers acting on behalf of users.
-- TypeScript: check `QueryResponse.status` on `query()`; for FILE uploads use `kalamFile()` with `@kalamdb/orm` or `queryWithFiles` + `FILE("key")` for raw SQL; read FILE columns via `queryRows` / `row.file()` (no `downloadFile()` helper). See [typescript-files.md](typescript-files.md).
+- Over native PGWire, a service account can prepare `EXECUTE AS 'alice' (INSERT INTO app.messages (id, body) VALUES (?, ?))` with JDBC, or issue it as a Hibernate native mutation. Use a canonical user ID from trusted server context and bind the row values. Delegation applies to one SELECT, INSERT, UPDATE, or DELETE on a USER or STREAM table and preserves the connection identity and transaction. Delegated SELECT accepts a single table with no joins, subqueries, or set operations. Ordinary users can write to their own USER partitions.
+- For ORM-generated SQL over native PGWire, open a transaction and run `SET LOCAL kalam.user_id = 'alice'` on the same connection before reading or writing. Use an authorized account and a trusted canonical application user ID. KalamDB applies the selected user's ordinary permissions and restores the context on commit, rollback, or rollback to a savepoint. With Hibernate, use a fresh persistence context per user and set the user through JDBC on that transaction's connection before using ordinary entity operations. Use `SET LOCAL kalam.user_id TO DEFAULT` to clear the selection within the transaction. PGWire service and administrator connections must select a user before USER or STREAM data access. A regular user's PGWire login supplies its own partition identity. Use statement-scoped `EXECUTE AS` for service writes to STREAM tables, which require autocommit.
+- TypeScript: check `QueryResponse.status` on `query()`; hand-authored FILE columns accept `kalamFile()` with `@kalamdb/orm`, and generated FILE columns use `queryWithFiles` + `FILE("key")`; read FILE columns via `queryRows` / `row.file()` (no `downloadFile()` helper). See [typescript-files.md](typescript-files.md).
 - For browsers, prefer materialized live rows over raw events unless the app needs protocol-level frames.
 - For browser frameworks, make sure `@kalamdb/client` is not prebundled away from its companion WASM asset, and verify that `.wasm` files are emitted and served as binaries rather than HTML fallbacks.
 - For topic workers, ACK only after successful processing.

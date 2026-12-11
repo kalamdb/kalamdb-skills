@@ -2,7 +2,7 @@
 
 Use this file when choosing `USER` vs `SHARED`, writing `CREATE POLICY`, or explaining why a user sees zero rows on a shared table.
 
-SQL syntax also lives in [sql-syntax.md](sql-syntax.md). Copy-paste cases: [sql-patterns.md](../examples/sql-patterns.md).
+SQL syntax also lives in [sql-syntax.md](sql-syntax.md). Copy-paste cases: [sql-patterns.md](../examples/sql-patterns.md). Index membership lookups and the filtered fact table: [indexes.md](indexes.md).
 
 ## Pick A Table Type First
 
@@ -16,12 +16,12 @@ SQL syntax also lives in [sql-syntax.md](sql-syntax.md). Copy-paste cases: [sql-
 
 There is no `ACCESS_LEVEL` table option. Grant shared rows with `CREATE POLICY`.
 
-If neither a typed prefix nor `WITH (TYPE = ...)` is set, CREATE TABLE currently defaults to **SHARED** (then default-deny). Always declare the type:
+If `WITH (TYPE = ...)` is omitted, CREATE TABLE defaults to **SHARED** (then default-deny). Always declare the type. `CREATE USER TABLE` is rejected.
 
 ```sql
-CREATE USER TABLE app.memory (...);
-CREATE SHARED TABLE app.documents (...);
-CREATE STREAM TABLE app.typing (...) WITH (TTL_SECONDS = 60);
+CREATE TABLE app.memory (...) WITH (TYPE = 'USER');
+CREATE TABLE app.documents (...) WITH (TYPE = 'SHARED');
+CREATE TABLE app.typing (...) WITH (TYPE = 'STREAM', TTL_SECONDS = 60);
 ```
 
 Stay on `USER` when only the signed-in principal should ever see the rows. Switching a private table to `SHARED` later means rewriting isolation as policies.
@@ -103,12 +103,12 @@ Put extra filters in the client `WHERE`, not in the policy, unless they are a bo
 Give membership tables a covering PK on `(principal, relation_key)`:
 
 ```sql
-CREATE SHARED TABLE app.conversation_members (
+CREATE TABLE app.conversation_members (
   user_id TEXT,
   conversation_id TEXT,
   role TEXT NOT NULL,
   PRIMARY KEY (user_id, conversation_id)
-);
+) WITH (TYPE = 'SHARED');
 ```
 
 ## Live subscriptions
@@ -131,7 +131,7 @@ Writes fail for the same reasons. `dba`/`system` bypassing RLS is not a substitu
 ## Agent Rules
 
 - Default new app tables to `USER` unless several users must see the same rows.
-- After `CREATE SHARED TABLE`, always add `CREATE POLICY` in the same `schema.sql` change.
+- After a `TYPE = 'SHARED'` table, always add `CREATE POLICY` in the same `schema.sql` change.
 - Do not emit `ACCESS_LEVEL`.
 - Do not add fake `user_id` tenancy columns on `USER` tables.
 - Workers writing USER data: `EXECUTE AS '<user_id>'` or SDK `executeAsUser(client, drizzleBuilder, userId)`. Workers reading/writing SHARED: a `TO service` policy — impersonation does not rewrite `CURRENT_USER`.

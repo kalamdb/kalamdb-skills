@@ -12,9 +12,13 @@ kalam dev --agent
 
 Runs the local KalamDB development environment in deterministic, non-interactive mode optimized for AI coding agents and automation.
 
-`--agent` never waits for stdin. It auto-downloads a missing compatible server, reuses a healthy server before resolving a local binary, auto-applies ordinary `schema.sql` changes, and prints compact `KALAM_*` events. Destructive changes return `KALAM_ERROR code=DESTRUCTIVE_SCHEMA_CHANGE` unless `--force` is also passed.
+`--agent` never waits for stdin. It auto-downloads a missing compatible server version, reuses **this project's** managed database (not an unowned healthy port), auto-applies ordinary `schema.sql` changes, and prints compact `KALAM_*` events. Destructive changes return `KALAM_ERROR code=DESTRUCTIVE_SCHEMA_CHANGE` unless `--force` is also passed. In human mode a destructive draft defaults to Cancel: Apply changes stored data, Reset drops the namespace, and Cancel leaves the database unchanged.
 
-Preferred agent workflow: `kalam init --list-templates --json` → `kalam init --yes --template <id> ...` → `kalam dev start --agent` → `kalam -c "<SQL>" --json --url http://127.0.0.1:2900 --user root --password kalamdb123`.
+`KALAM_READY` means the server and schema pipeline are up. If an app process then exits, `kalam dev` keeps the database running, prints that the app is not running, and emits `KALAM_APP_EXITED`. Fix the app and run `kalam dev` again.
+
+Preferred agent workflow: `kalam init --list-templates --json` → `kalam init --yes --template <id> ...` → `kalam dev --agent` → `kalam -c "<SQL>" --json`.
+
+Use `kalam up` when you only need the database. `kalam dev start --agent` still detaches the same loop.
 
 ## Flags
 
@@ -25,7 +29,6 @@ Preferred agent workflow: `kalam init --list-templates --json` → `kalam init -
 | `--namespace` | Override namespace |
 | `--force` | Skip draft prompts in human mode; allow destructive apply in `--agent` |
 | `--agent` | Deterministic non-interactive agent/automation mode |
-| `--progress` | Deprecated — ignored |
 
 ## Background session
 
@@ -54,11 +57,11 @@ Compact events: `KALAM_DEV_STARTED`, `KALAM_DEV_REUSED`, `KALAM_DEV_STATUS`, `KA
 
 ## Server Modes
 
-**Local** (`auto_start_db = true`): reuse healthy URL or start `kalamdb-server` with `kalam/server/server.toml`. Needs `kalamdb-server` on `PATH`, `KALAMDB_SERVER_BIN`, or managed download to `~/.kalam/bin`. Data: `kalam/server/data`.
+**Local** (`auto_start_db = true`): reuse this project's managed instance, or start `kalamdb-server`. Versioned binaries live in `~/.kalam/bin/<version>/`. Existing `kalam/server` data is honored; new projects use `.kalam/`. A healthy unowned port is an error, not reuse.
 
-When `kalam dev` **reuses** an existing server on localhost (no `kalam/server` in the project), `kalam db reset` still clears local files but **prompts** before dropping the namespace on that server. Use `kalam db reset --yes` to confirm, or in non-interactive shells.
+Exiting `kalam dev` leaves a database started by `kalam up` running. If `dev` started the database itself, it stops it.
 
-**Remote** (`auto_start_db = false`): never starts server; uses linked URL. `kalam db reset` prompts before dropping the namespace on a remote URL unless `--yes` is passed.
+**Remote** (`auto_start_db = false`): never starts a server; uses the linked URL. `kalam db reset` still refuses remote namespace drop.
 
 ## `[dev.processes]`
 
@@ -69,6 +72,12 @@ Full-stack React + agent setup: [full-stack-react-agent.md](../examples/full-sta
 ## Schema Pipeline
 
 Runs migrations + `kalam schema gen` + baseline update. On failure: pipeline pauses only; processes keep running. Retry: `kalam dev --force`. May prompt on `kalam/migrations/_draft.sql`.
+
+## Functions
+
+After the schema pipeline, `kalam dev` builds `functions/` and activates the project module (same as `kalam deploy`). Failures print as errors; they do not stop the app. A routine stays unimplemented until activate succeeds. Bodyless routines without a `functions/src/` handler warn at build time. Use the **0.9.1** CLI with the matching server.
+
+Schema sync (drafts, what not to run, `kalam schema gen` languages): [schema-sync.md](schema-sync.md). `kalam schema` has `gen` only. `kalam --watch-schema` is deprecated.
 
 ## Examples
 
@@ -98,5 +107,6 @@ kalam dev --env prod   # caution: prod-linked config
 | `KALAM_ERROR code=SERVER_DOWNLOAD_FAILED` | Check network or set `KALAMDB_SERVER_BIN` |
 | `KALAM_ERROR code=MIGRATION_FAILED` / `SCHEMA_FAILED` | Fix `schema.sql` or the failed migration, then retry `kalam dev --agent` |
 | `schema pipeline paused` | Fix error, then `kalam dev --force` |
-| `migration failed previously` after reset | Namespace not dropped — run `kalam db reset --yes` or `kalam migration retry` |
+| `function build failed` / `function activation failed` | Fix `functions/src` or auth, then retry; `CALL` stays unimplemented until activate succeeds |
+| `migration failed previously` after reset | Namespace not dropped — run `kalam db reset --yes` or `kalam db migration retry` |
 | Empty `[dev.processes].*` command | Fix command in `kalam.toml` |
