@@ -10,9 +10,17 @@ stop-claiming-and-drain behavior and rejects enqueue after disposal.
 
 ## `Kalam`
 
+Check the installed SDK for `syncTables`, `client` and `enqueue` before using these newer APIs.
+
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `Kalam.open({url, subject, ...})` | `Future<Kalam>` | Open account-scoped Drift cache; lazy socket |
+| `kalamSchema.open(...)` | `Future<Kalam>` | Open with CLI-generated SQL actions registered before outbox replay. Use syncTables for selected local replicas. |
+| `db.local.chat.sendMessage(request, actionId: id)` | `Future<KalamActionRecord>` | Run the editable local mutation builder and atomically queue the backend call. A throwing or unimplemented stub saves nothing. |
+| `db.queue.chat.sendMessage(request, optimistic: messages.optimisticInsert(row))` | `Future<KalamActionRecord>` | Persist one server request and an optional pending row. The receipt confirms a local save. |
+| `kalamSchema.catchUp(...)` | `Future<KalamCatchUpResult>` | Use the same generated registry in a headless pass. |
+| `Kalam.open({url, subject, syncTables: [...], ...})` | `Future<Kalam>` | Open local SQLite and keep selected SDK tables synced for this session. Omit syncTables on 0.9.0. |
+| `db.client` | `Future<KalamClient>` | Default transport client for direct online calls. Owned by the session. |
+| `db.enqueue(definition, request)` | `Future<KalamActionRecord>` | Persist a typed request. Pass the same registered definition instance. |
 | `Kalam.catchUp({...})` | `Future<KalamCatchUpResult>` | Bounded headless replay from SQLite checkpoint, then disconnect |
 | `Kalam.id()` | `String` | RFC 4122 v4 id |
 | `table(spec)` | `KalamTableBinding<T>` | Bind generated `KalamTableSpec` |
@@ -20,7 +28,7 @@ stop-claiming-and-drain behavior and rejects enqueue after disposal.
 | `pause()` / `resume()` | `Future<void>` | Lifecycle; resume from SQLite checkpoint |
 | `dispose()` | `Future<void>` | Close sync, transport, database |
 
-`open()` params: `url`, `subject` (required), `authProvider`, `namespace` (default `default`), `actionDefinitions`, `keepaliveInterval`, `databaseFactory` (default `KalamFlutterDatabaseFactory` → `drift_flutter` SQLite).
+`open()` params: `url`, `subject` (required), `authProvider`, `namespace` (default `default`), `actionDefinitions`, `syncTables`, `keepaliveInterval`, `databaseFactory` (default `KalamFlutterDatabaseFactory` → `drift_flutter` SQLite).
 
 ## `KalamTableBinding<T>`
 

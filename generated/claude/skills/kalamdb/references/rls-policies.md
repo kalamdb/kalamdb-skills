@@ -159,7 +159,7 @@ Writes fail for the same reasons. `dba`/`system` bypassing RLS is not a substitu
 
 ## Restrict SQL writes from ordinary clients
 
-On servers supporting `security.server_write_only`, list protected tables by namespace in server.toml. Use the same settings on every serving node and restart to load them. Service, DBA and system roles can still attempt writes subject to existing checks. The default is empty. User partitioning by itself allows users to write their own rows.
+**Deprecated.** A nonempty `security.server_write_only` configuration logs a warning once at startup and remains enforced. Use `CREATE POLICY` for new tables. Before removing an existing restriction, configure policies and verify client reads, denied client writes and delegated service writes. Use the same settings on every serving node and restart to load them. Service, DBA and system roles can still attempt writes subject to existing checks. The default is empty. User partitioning by itself allows users to write their own rows.
 
 ```toml
 [security.server_write_only]

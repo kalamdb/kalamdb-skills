@@ -13,21 +13,21 @@ Sources: `link/sdks/dart/sync/`, `link/sdks/dart/generator/`.
 ## Install
 
 ```yaml
-kalam_sync: ^0.9.0
+kalam_sync: ^0.9.1
 ```
 
-Published `kalam_sync` 0.9.0 matches the 0.9.x server. `kalam_sync_generator` may still be behind on pub.dev; generate table codecs with `kalam schema gen --languages dart` from the 0.9.1 CLI.
+For the generated queue API use the matching CLI and Sync SDK. Check the resolved version and generated output. Older 0.9.0 projects use explicit subscriptions and action definitions.
 
 Import: `package:kalam_sync/kalam_sync.dart`.
 
-Starter: `kalam init --yes --languages dart --template simple-live` then `kalam schema gen --languages dart`.
+For [Saved Messages](../examples/dart-sync.md), run `kalam init --yes --name chat --languages dart,typescript` in an empty directory, then `kalam dev`. This includes the Flutter screen, local mutation and both TypeScript handlers. Preserve editable files on regeneration.
 
 `kalam_sync` already depends on `kalam_link`. Do not add `sqflite`, Hive, or a second Drift `@DriftDatabase` for the same Kalam rows.
 
 ## Flutter integration checklist
 
 1. Check `kalam --version`, `kalam doctor --json`, pubspec.lock and generated models. Prefer project KALAM.md. Never request passwords or open .env. A placeholder Dart file requires upgrading the CLI.
-2. Use `flutter pub add kalam_sync` in existing apps. Preserve app-owned database migrations, auth, state management and platform targets. Pair local sync and link builds. The mobile starter generates Users in its project namespace. Explicitly qualified tables can include a namespace prefix in their Dart names.
+2. Use `flutter pub add kalam_sync` in existing apps. Preserve app-owned database migrations, auth, state management and platform targets. Pair local sync and link builds. The Dart-only simple-live starter generates Users in its project namespace. Explicitly qualified tables can include a namespace prefix in their Dart names.
 3. On Android emulators use 10.0.2.2 for the host. Use a trusted reachable endpoint on physical devices. Never ship the local account. Refresh JWTs separately from push tokens, scope the session to the stable app user, and dispose it before switching.
 4. Use explicit subscriptions on 0.9.0. Verify availability before suggesting listener-managed queries or retry controls. Keep HTTP in executors and durable projection writes on the same Drift connection.
 5. Check failed and pending counts, disconnect and restart, verify convergence and no cross-account rows. Do not claim background completion from a snapshot marker. Job observation by ID is future work.
@@ -46,7 +46,9 @@ Shared conversations still need `CREATE POLICY` on the server. Sync does not imp
 ## Boot
 
 ```dart
-final kalam = await Kalam.open(
+final kalam = await kalamSchema.open(
+  namespace: 'chat',
+  syncTables: [KalamTables.messages],
   url: url,
   subject: userId, // required — cache identity
   authProvider: () async => Auth.jwt(await tokens.freshAccessToken()),
@@ -54,7 +56,9 @@ final kalam = await Kalam.open(
 runApp(KalamScope(kalam: kalam, child: app));
 ```
 
-`Kalam.open()` calls `KalamClient.init()` and opens SQLite immediately. Socket is lazy until subscribe/enqueue.
+`kalamSchema.open` registers generated routines, calls `KalamClient.init()` and opens SQLite immediately. With the updated SDK, pass `syncTables: [KalamTables.messages]` to keep selected tables synced without a manual subscription. Read SQLite with `messages.watch()` or `watchWithSyncState()`. Use one session per account, keep it under KalamScope and await disposal. Without syncTables the socket is lazy until subscribe/enqueue. Use `watchLive()` for a screen-scoped query instead. Do not subscribe twice or mix custom storage with a managed table.
+
+Use `KalamFunctions(await db.client)` for direct online results. For generated local commands, implement `applyLocal` once under `lib/kalam_local/<namespace>/<routine>.dart` and call `db.local.chat.sendMessage(request)`. Return one synchronous `local.messages.insert(row)` or `local.messages.delete(id)`. Keep the builder pure. The application saves the pending row and queues one API call atomically. Preserve existing handler files and check `flutter analyze`. For a command without a local handler use `db.queue`. The local Dart function runs now. SQL executes on KalamDB after reconnect. Never also insert through the table. Include a stable ID in the payload for server deduplication. Use `kalamSchema.catchUp` for background replay and one flushing owner per account. Reserve `kalam_sync_generator` for custom Dart work such as HTTP workflows. See [the example](../examples/dart-sync.md).
 
 ## Drift / SQLite (how the cache works)
 
