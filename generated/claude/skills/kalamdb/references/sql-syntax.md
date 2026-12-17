@@ -32,7 +32,7 @@ KalamDB supports `USER`, `SHARED`, and `STREAM` tables.
 ```sql
 CREATE TABLE [IF NOT EXISTS] [<schema>.]<table_name> (
   <column_name> <data_type> [NOT NULL|NULL] [DEFAULT <expr>] [PRIMARY KEY],
-  [CONSTRAINT <name> PRIMARY KEY (<column_name>)]
+  [[CONSTRAINT <name>] PRIMARY KEY (<column_name> [, <column_name> ...])]
 )
 WITH (
   TYPE = '<USER|SHARED|STREAM>',
@@ -48,6 +48,17 @@ WITH (
 
 Always set `TYPE`. `CREATE USER TABLE` is rejected. `CREATE USER` creates an identity. A table without `TYPE` defaults to SHARED.
 
+Declare composite primary keys at table creation for `USER` and `SHARED` tables. Every component is non-null. The full tuple must be unique within the current user partition for `USER` tables or across the table for `SHARED` tables. Use scalar text, UUID, integer or boolean columns.
+
+```sql
+CREATE TABLE maskydev.members (
+  user_id TEXT,
+  conversation_id TEXT,
+  PRIMARY KEY (user_id, conversation_id)
+) WITH (TYPE = 'SHARED');
+```
+
+
 ```sql
 CREATE TABLE app.messages (...) WITH (TYPE = 'USER');
 CREATE TABLE app.message_streams (...) WITH (TYPE = 'STREAM', TTL_SECONDS = 300);
@@ -55,7 +66,7 @@ CREATE TABLE app.message_streams (...) WITH (TYPE = 'STREAM', TTL_SECONDS = 300)
 
 Table options are type-specific: `USER` supports `STORAGE_ID`, `USE_USER_STORAGE`, `FLUSH_POLICY`, and `COMPRESSION`; `SHARED` supports `STORAGE_ID`, `FLUSH_POLICY`, and `COMPRESSION`; `STREAM` supports `TTL_SECONDS`, `EVICTION_STRATEGY`, and `MAX_STREAM_SIZE_BYTES`. `COMPRESSION` is a cold-tier Parquet setting for `USER` and `SHARED` tables only; `none` writes uncompressed Parquet, `snappy` is the default, and `zstd` uses Zstandard level 1.
 
-Shared tables always use FORCE row-level security. Creating a shared table without `CREATE POLICY` is default-deny for User and Service. `ACCESS_LEVEL` is not a table option. Grant rows with `CREATE POLICY`. System and DBA bypass RLS.
+USER and STREAM tables support optional row policies inside the selected partition. STREAM supports SELECT, INSERT and DELETE policies, plus ALL. The first policy enables default deny for unmatched commands. Dropping the last policy restores partition-only access. Shared tables always use FORCE row-level security. Creating a shared table without `CREATE POLICY` is default-deny for User and Service. `ACCESS_LEVEL` is not a table option. Grant rows with `CREATE POLICY`. System and DBA bypass RLS.
 
 When to use USER vs SHARED, policy shapes, and live routing: [rls-policies.md](rls-policies.md). Copy-paste cases: [sql-patterns.md](../examples/sql-patterns.md).
 
@@ -173,7 +184,7 @@ tables:
 
 ```sql
 INSERT INTO [<namespace>.]<table> (<columns>) VALUES (<values>)
-ON CONFLICT (<primary_key_column>)
+ON CONFLICT (<primary_key_column> [, <primary_key_column> ...])
 DO UPDATE SET
   <column1> = EXCLUDED.<column1>,
   <column2> = <literal>;
@@ -181,7 +192,7 @@ DO UPDATE SET
 
 Behavior:
 
-- Primary key exists → apply `DO UPDATE SET`.
+- When the primary key exists, `DO UPDATE SET` updates the row. Use `ON CONFLICT (<key columns>) DO NOTHING` to skip the row and omit it from `RETURNING`.
 - Primary key missing → insert the `VALUES` row.
 - Outside explicit transactions, KalamDB wraps each upsert in its own internal transaction.
 - Inside `BEGIN` / `COMMIT`, upsert sees rows staged earlier in the same transaction
@@ -194,13 +205,13 @@ Behavior:
 
 Limits:
 
-- Single-column primary key only; conflict target must be that PK column.
+- The conflict target must contain every primary key column exactly once. Keep composite key columns out of the update assignments.
 - Literal `VALUES` only — `INSERT ... SELECT` upserts are not supported on this path.
-- `ON CONFLICT DO NOTHING`, `ON CONFLICT ON CONSTRAINT`, `ON CONFLICT DO UPDATE WHERE`, and
+- Targetless `ON CONFLICT DO NOTHING`, `ON CONFLICT ON CONSTRAINT`, `ON CONFLICT DO UPDATE WHERE`, and
   tuple assignments in `DO UPDATE SET` are not supported.
 - `system.*` tables are rejected.
-- `user` / `service` cannot `ON CONFLICT DO UPDATE` on **shared** tables (FORCE RLS).
-  Use plain `INSERT`/`UPDATE`, or upsert as `dba`/`system`. See [rls-policies.md](rls-policies.md).
+- Shared-table upserts by regular users enforce `INSERT WITH CHECK` on all proposed rows. Updates also enforce `UPDATE USING` on the existing row and `UPDATE WITH CHECK` on the merged row. `RETURNING` requires SELECT visibility before and after an update. The service role cannot upsert shared tables.
+  See [rls-policies.md](rls-policies.md).
 
 ### `RETURNING` on upsert
 
@@ -209,7 +220,7 @@ Add `RETURNING` to upsert to get back the inserted or updated row instead of onl
 
 ```sql
 INSERT INTO [<namespace>.]<table> (<columns>) VALUES (<values>)
-ON CONFLICT (<primary_key_column>) DO UPDATE SET <assignments>
+ON CONFLICT (<primary_key_column> [, <primary_key_column> ...]) DO UPDATE SET <assignments>
 RETURNING <column> [, <column> AS <alias> ...];
 ```
 

@@ -37,6 +37,7 @@ Method tables for `kalam_link` / `KalamClient`. Overview: [dart-sdk.md](dart-sdk
 | Instance | Description |
 |----------|-------------|
 | `login(user, password)` | Login + switch to JWT |
+| `exchangeOidcToken(idToken)` | OIDC ID token → KalamDB JWT |
 | `refreshToken(refreshToken)` | Refresh access token |
 | `refreshAuth({...})` | Re-run `authProvider` |
 
@@ -51,6 +52,8 @@ Method tables for `kalam_link` / `KalamClient`. Overview: [dart-sdk.md](dart-sdk
 `QueryResponse`: `success`, `results`, `rows`, `columns`, `tookMs`, `error`. Cells: `KalamCellValue` (`asString()`, `asInt()`, `asFile()`, …).
 
 `TOKEN_EXPIRED` → one `refreshAuth()` retry.
+
+Typed procedures are **not** `KalamClient` methods. `kalam schema gen --languages dart` emits `KalamFunctions(client).ns.method(Request...)` which runs `query('CALL ...')`.
 
 ## Live (all return `Stream`)
 
@@ -71,9 +74,43 @@ Cancel via `StreamSubscription.cancel()` — no `.stop()`.
 | Method | Description |
 |--------|-------------|
 | `isConnected` | `Future<bool>` |
+| `notifyNetworkChange(interfaces)` | Forward active interface names to shared Rust Link. An empty list means offline and null means observation stopped. Returns whether Link published a transition. |
 | `disconnectWebSocket()` | Close WS |
-| `reconnectWebSocket()` | Refresh auth + reopen |
+| `reconnectWebSocket()` | Open or join the shared connection and wait for subscription recovery |
 | `getSubscriptions()` | Active subs |
 | `dispose()` | Release client |
 
 `ConnectionHandlers`: `onConnect`, `onDisconnect`, `onError`, `onReceive`, `onSend`.
+
+Link calls the auth provider on WebSocket retry and resumes active subscriptions from the last consumed version, or the last acknowledged version when using explicit acknowledgements. An expired cursor triggers a fresh snapshot.
+
+## Generated typed remote queries
+
+After `kalam schema gen --languages dart`, reuse the generated table codecs and
+primary key directly:
+
+```dart
+final inventory = KalamTables.inventory.bind(client);
+final query = inventory.query()
+    .filter(InventoryColumns.sku.eq('sku-1'))
+    .limit(20);
+final rows = await query.get();
+final updates = query.live();
+```
+
+`InventoryColumns.sku` is `KalamColumn<String>`, so passing a number fails Dart
+analysis. Existing `.where((c) => c.col('sku').eq(value))` remains available for
+dynamic queries. `eq(null)` and `neq(null)` produce `IS NULL` and `IS NOT NULL`
+when the column type permits null. Values use bound parameters.
+
+`orderBy` on a remote live query sorts the matching rows locally before applying
+`limit`. The limit controls the displayed rows, not retained memory. Use a narrow
+filter for large datasets. Scalar string ordering is local and does not promise
+server collation equivalence. Use `kalam_sync` for durable local projections and
+offline actions; `bind(client)` uses remote transport and does not add persistence.
+
+Generated Dart sync specs require one declared primary key. Keyless tables and
+tables with a composite primary key still get row codecs, but no sync spec.
+The server accepts composite keys on USER and SHARED tables. Array codecs preserve null
+arrays and encode/decode each supported scalar, enum, composite, and timestamp
+element; null array elements are not represented by the current contract.

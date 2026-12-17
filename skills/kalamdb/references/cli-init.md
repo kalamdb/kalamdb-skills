@@ -17,7 +17,7 @@ JSON shape: `{ ok, cli_version, default_template, next, templates: [{ id, kind, 
 1. Match the goal: `chat-with-ai` (SHARED rooms) vs `react-ai-chat` (USER assistant) vs `simple-live`
 2. Init with `--yes --template <id> --languages ... --package-manager ...`
 3. Customize `schema.sql`, source files, and `[dev.processes]`
-4. Run `kalam dev start --agent`
+4. Run `kalam dev --agent` (or `kalam up` if you only need the database)
 
 Quick lookup: [cli-templates.md](../examples/cli-templates.md).
 
@@ -28,19 +28,22 @@ my-app/
 ├── kalam.toml
 ├── schema.sql
 ├── .env / .env.example
+├── .kalam/                  # runtime identity; gitignored
 ├── kalam/
 │   ├── migrations/
+│   ├── seed.sql
 │   ├── .gitignore
 │   ├── cli/logs/
 │   └── server/server.toml   # local server mode
 ├── src/generated/kalam.ts   # if typescript
+├── scripts/orm-codegen.mjs  # if typescript (optional live ORM helper)
 ├── package.json             # if typescript template selected
 ├── pubspec.yaml             # if dart
 ├── lib/main.dart            # dart simple-live
 └── lib/generated/kalam.dart # if dart
 ```
 
-TypeScript templates (e.g. `simple-live`) add app source, starter `schema.sql`, and `package.json` with a `dev` script.
+TypeScript templates (e.g. `simple-live`) add app source, starter `schema.sql`, `package.json` with a `dev` script, and `scripts/orm-codegen.mjs` for optional live ORM introspection. `kalam schema gen` still compiles `schema.sql` locally.
 
 Dart/Flutter `simple-live` adds `pubspec.yaml`, `lib/main.dart` (`kalam_sync`), and generates `lib/generated/kalam.dart` from `schema.sql`.
 
@@ -59,7 +62,7 @@ Dart-only projects write `app = "flutter run"` (no `package_manager` field). Mix
 
 ## Interactive (TTY)
 
-Prompts: name → schema mode → languages → **template** (embedded starters + repository examples) → package manager (if TS) → server mode → URL (if remote).
+Prompts: name → languages → **template** (embedded starters + repository examples) → package manager (if TS) → server mode → URL (if remote).
 
 Language menu includes **TypeScript** and **Dart / Flutter**. `--languages flutter` is accepted and stored as `dart`.
 
@@ -70,7 +73,7 @@ Menus: `Up`/`Down`, `Space` (multi-select), `Enter`, `Esc`.
 | Flag | Purpose |
 |------|---------|
 | `--name` | Project + default namespace |
-| `--schema-mode sql\|remote` | Prefer `sql`; `remote` rejected at init today |
+| `--schema-mode sql` | SQL files are the schema source |
 | `--languages typescript,dart` | Generation targets (`ts` and `flutter` aliases accepted) |
 | `--template <id>` | Built-in template or repository example id — see [cli-templates.md](cli-templates.md) |
 | `--list-templates` | Print catalog and exit (use `--json` for agents) |
@@ -84,7 +87,7 @@ Menus: `Up`/`Down`, `Space` (multi-select), `Enter`, `Esc`.
 
 `sql` schema, `typescript`, template `simple-live`, `local` server, `http://localhost:2900`, name = cwd or `my-app`. Package manager: invoking tool from `npm_config_user_agent` when present, else first of pnpm → bun → yarn → npm on PATH.
 
-Dart-only `--yes` (`--languages dart` or `flutter`) still uses template `simple-live`, writes `app = "flutter run"`, and skips JavaScript package-manager detection. If `flutter` is on `PATH`, init runs `flutter create . --platforms macos,web` then `flutter pub get` (best-effort; missing Flutter does not fail init).
+Dart-only `--yes` (`--languages dart` or `flutter`) still uses template `simple-live`, writes `app = "flutter run"`, and skips JavaScript package-manager detection. If `flutter` is on `PATH`, the updated CLI creates Android and iOS targets for a new app, preserves existing platforms and manifests, writes KALAM.md and runs `flutter pub get` (best-effort; missing Flutter does not fail init).
 
 Override the template explicitly when a better match exists:
 
@@ -113,7 +116,7 @@ kalam dev start --agent
 
 `chat-with-ai` is SHARED rooms + RLS for multi-user chat. Prefer `react-ai-chat` for a personal assistant (USER + STREAM, approvals/attachments). The [full-stack-react-agent.md](../examples/full-stack-react-agent.md) guide is the manual delta only when no example matches.
 
-Init of a repository example rewrites `file:` `@kalamdb/*` dependencies to the CLI version and copies `.env.example` to `.env`.
+Init rewrites `@kalamdb/*` and Dart `kalam_*` dependencies to the last published versions baked into that CLI's `versions.json`. A CLI running from this repo uses local `file:` / `path:` packages instead. It also copies `.env.example` to `.env`.
 
 ## Agent Rules
 

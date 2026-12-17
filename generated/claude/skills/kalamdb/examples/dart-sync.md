@@ -2,102 +2,31 @@
 
 Starter: `kalam init --yes --languages dart --template simple-live` then `kalam schema gen --languages dart`.
 
+For the updated starter, use the generated users table. Keep a single account session and dispose the returned subscription before the session. The app supplies a fresh JWT.
+
 ```dart
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:kalam_sync/kalam_sync.dart';
-
 import 'generated/kalam.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  final kalam = await Kalam.open(
-    url: 'http://localhost:2900',
-    subject: 'alice',
-    namespace: 'app',
-    authProvider: () async => Auth.basic('alice', 'Secret123!'),
-  );
-
-  runApp(KalamScope(kalam: kalam, child: TodosApp(kalam: kalam)));
+Future<KalamSyncSubscription> attach(Kalam db) {
+  final users = db.table(KalamTables.users);
+  return db.subscribe(users.consumer());
 }
 
-final class TodosApp extends StatefulWidget {
-  const TodosApp({required this.kalam, super.key});
-  final Kalam kalam;
+Stream<List<KalamSyncedRow<Users>>> watchUsers(Kalam db) =>
+    db.table(KalamTables.users).watchWithSyncState();
 
-  @override
-  State<TodosApp> createState() => _TodosAppState();
-}
-
-final class _TodosAppState extends State<TodosApp> {
-  late final todos = widget.kalam.table(KalamTables.todos);
-  KalamSyncSubscription? sync;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.kalam
-        .subscribe(todos.consumer(sql: 'SELECT * FROM app.todos'))
-        .then((value) {
-          if (mounted) {
-            sync = value;
-          } else {
-            unawaited(value.cancel());
-          }
-        });
-  }
-
-  @override
-  void dispose() {
-    unawaited(sync?.cancel());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        body: StreamBuilder<List<KalamSyncedRow<Todos>>>(
-          stream: todos.watchWithSyncState(),
-          builder: (context, snapshot) {
-            final rows = snapshot.data ?? const <KalamSyncedRow<Todos>>[];
-            return ListView(
-              children: [
-                for (final row in rows)
-                  ListTile(
-                    title: Text(row.value.title),
-                    trailing: Icon(
-                      row.isSynced ? Icons.cloud_done : Icons.cloud_upload,
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () {
-            todos.insert(
-              Todos(
-                id: Kalam.id(),
-                title: 'Ship kalam_sync',
-                completed: false,
-              ),
-              actionId: Kalam.id(),
-            );
-          },
-          child: const Icon(Icons.add),
-        ),
-      ),
-    );
-  }
-}
+Future<KalamActionRecord> addUser(
+  Kalam db, int id, String email, String requestId,
+) => db.table(KalamTables.users).insert(
+  Users(id: id, email: email, createdAt: DateTime.now().toUtc()),
+  actionId: requestId,
+);
 ```
 
 Notes:
 
-- Generate `KalamTables.todos` with `kalam schema gen --languages dart`.
+- Generate `KalamTables.users` with `kalam schema gen --languages dart`.
 - Live SQL: `SELECT ... FROM ... WHERE ...` only.
 - For `replicaOnly` tables, enqueue a generated action with `optimisticInsert` instead of `insert`.
 - SQLite file is per `(url, namespace, subject)`. Do not share one `Kalam` across users.
@@ -107,7 +36,7 @@ Notes:
 
 ## Shared conversation (server RLS + local cache)
 
-Subscribe with params. Policies on `app.messages` decide which rows land in Drift:
+For a single fixed projection subscribe with params. For multiple conversations use separate projection identities and storage. Policies on `app.messages` decide which rows land in Drift:
 
 ```dart
 kalam.subscribe(

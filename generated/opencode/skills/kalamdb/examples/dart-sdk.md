@@ -24,6 +24,12 @@ Future<void> main() async {
     throw StateError(result.error?.message ?? 'query failed');
   }
 
+  final db = KalamFunctions(client);
+  final sent = await db.chat.sendMessage(
+    ChatSendMessageRequest(room: 'main', body: 'hello'),
+  );
+  print(sent);
+
   for (final row in result.rows) {
     print(row['body']?.asString());
   }

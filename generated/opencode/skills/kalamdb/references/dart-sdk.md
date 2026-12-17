@@ -1,5 +1,7 @@
 # Dart SDK
 
+For current SQL results, see [WebSocket sync and SDK checkpoints](api-websocket.md#current-sql-results-over-websocket). Use a matching SDK and server build with `sync` support.
+
 `kalam_link` — Flutter/Dart **live SQL only** (no on-device cache). Type: `KalamClient`.
 
 For new Flutter apps prefer **`kalam_sync`** (Drift + SQLite cache): [dart-sync.md](dart-sync.md). ORM map: [orms.md](orms.md).

@@ -19,7 +19,7 @@ kalam init
 kalam dev
 ```
 
-`kalam init` scaffolds `kalam.toml`, `schema.sql`, migration directory, generated SDK output paths, and (for TypeScript) `[dev.processes].app` with the package manager's dev command. `kalam dev` starts (or reuses) a local KalamDB server, runs the schema pipeline, and supervises `[dev.processes]`.
+`kalam init` scaffolds `kalam.toml`, `schema.sql`, `kalam/migrations/`, `kalam/seed.sql`, generated SDK output paths, and (for TypeScript) `[dev.processes].app`. `kalam up` starts only the database. `kalam dev` attaches to that database (or starts one), runs the schema pipeline, and supervises `[dev.processes]`.
 
 ## Full-Stack React + Topic Agent
 
@@ -45,9 +45,9 @@ kalam init --yes \
   --languages typescript \
   --server-mode local \
   --package-manager pnpm
-kalam dev start --agent
+kalam up
 kalam -c "SELECT table_name FROM information_schema.tables LIMIT 20;" --json
-kalam dev stop
+kalam down
 ```
 
 Use `--yes` in CI, piped shells, or any non-TTY environment. Pass every choice explicitly. `kalam dev --agent` is the preferred coding-agent development command when you can keep a foreground process; `kalam dev start --agent` detaches that same loop.
@@ -86,7 +86,7 @@ Set `dev.auto_start_db = false` in `kalam.toml` when the server is managed exter
 ```bash
 # edit schema.sql
 kalam schema gen
-kalam migration create add_comments_table
+kalam db migration create add_comments_table
 kalam db migrate
 ```
 
@@ -94,31 +94,29 @@ With `kalam dev` running and `dev.watch = true`, schema edits trigger regenerati
 
 ## Fresh Local Database
 
-When migrations or namespaces look wrong after many dev iterations:
+Rebuild only the resolved local database. Configuration and logs stay. Remote namespaces are not dropped.
 
 ```bash
-# Stop kalam dev first (Ctrl+C)
+kalam down
 kalam db reset
-kalam dev
+kalam db seed
+kalam up
 ```
 
-If the project has no `kalam/server` directory but `kalam dev` reuses an existing localhost server, reset prompts before dropping the namespace. Use `--yes` to confirm without prompting (required in CI/non-TTY):
+`kalam dev --exec "npm test"` creates an isolated temporary database, injects connection settings, runs the command, and cleans up.
 
-```bash
-kalam db reset --yes
-kalam dev
-```
-
-See [cli-lifecycle.md](../references/cli-lifecycle.md) for local vs server behavior.
+See [cli-lifecycle.md](../references/cli-lifecycle.md).
 
 ## Link Production Environment
 
 ```bash
 kalam link --env prod --url https://db.example.com --namespace my-app
 kalam status --env prod
-kalam db migrate --env prod
-# kalam deploy is not supported yet — use your own rollout after migrate
+kalam deploy --env prod --dry-run
+kalam deploy --env prod
 ```
+
+`link` does not change `project.default_env`. Set `purpose = "production"` on the connection (or use a name like `prod`) so deploy requires committed migrations.
 
 ## First Query (Ad-Hoc SQL)
 

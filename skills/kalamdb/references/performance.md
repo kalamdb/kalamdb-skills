@@ -27,6 +27,8 @@ Performance-critical config sections:
 
 See [server-configuration.md](server-configuration.md) for all keys.
 
+Dedicated and comparison hosts should set `storage.rocksdb.memory_mode` to `server` or `performance`. Leave `compact` as the product default for embedded/low-traffic deployments.
+
 ## Benchmarks
 
 Benchmark harness: `benchv2/`.

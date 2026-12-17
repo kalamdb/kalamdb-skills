@@ -1,5 +1,7 @@
 # TypeScript Client SDK
 
+For current SQL results, see [WebSocket sync and SDK checkpoints](api-websocket.md#current-sql-results-over-websocket). Use a matching SDK and server build with `sync` support.
+
 Overview for `@kalamdb/client`. Method tables: [typescript-client-api.md](typescript-client-api.md). **FILE columns**: [typescript-files.md](typescript-files.md).
 
 ## Sources
@@ -70,7 +72,7 @@ await client.initialize(); // optional; first query/live call auto-inits
 5. **Register connection error handler in production** — otherwise the SDK logs failures but your UI may look “stuck”.
 6. **USER tables are auth-scoped** — never add fake `WHERE user_id = ?` filters. Use `executeAsUser()` only for authorized service delegation.
 7. **Live subscription SQL is strict on `client.live()`** — use `SELECT ... FROM ... WHERE ...` only (no `ORDER BY` / `LIMIT` / joins). See Live section below.
-8. **FILE uploads** — with Drizzle, pass `kalamFile(name, blob)` in `.values()` / `.set()` and let `kalamDriver()` route to multipart SQL. For raw SQL, use `queryWithFiles` with `FILE("name")` placeholders; multipart field `file:name`. See [typescript-files.md](typescript-files.md).
+8. **FILE uploads** — hand-authored `file()` columns accept `kalamFile(name, blob)` in `.values()` / `.set()` and `kalamDriver()` routes to multipart SQL. Generated FILE columns are `PgCatalogFile`: use `sql.raw('FILE("name")')` plus `queryWithFiles`. Raw SQL uses `queryWithFiles` with `FILE("name")` placeholders; multipart field `file:name`. See [typescript-files.md](typescript-files.md).
 9. **FILE reads use URLs, not a download helper** — TS has no `downloadFile()` like Rust/Dart. Use `queryRows` + `row.file()` or `KalamCellValue.asFileUrl()`.
 10. **Set `namespace` on the client** when apps use unqualified table names or need consistent file URL context.
 
@@ -106,7 +108,7 @@ const rows = response.results?.[0]?.named_rows ?? [];
 
 Treat `recoverable: false` as stop-and-fix (wrong URL, bad credentials, auth provider failure). `recoverable: true` may clear after reconnect.
 
-`onConnect` fires when the shared realtime socket is healthy (including after recovery). `wsLazyConnect: true` (default) defers the socket until the first `live()` / `liveTable()` / `liveEvents()` call.
+`onConnect` fires after authentication and acknowledgement of any resumed subscriptions. Link obtains credentials from `authProvider` on each retry and resumes from the last consumed version. An expired cursor triggers a fresh snapshot. `wsLazyConnect: true` (default) defers the socket until the first `live()`, `liveTable()`, or `liveEvents()` call.
 
 ### Live subscription errors (`onError` in `LiveOptions`)
 
@@ -116,7 +118,7 @@ onError: (event) => {
 },
 ```
 
-Use `onCheckpoint` to persist `lastSeqId` (`SeqId`) for resume via `from: SeqId.from('...')`.
+Use `onCheckpoint` to persist `lastSeqId` (`SeqId`) for resume via `from: SeqId.from('...')`. For a SHARED table, also persist `versionDomain` from the subscription acknowledgement and pass it back with `from`. It serializes as `version_domain`.
 
 ### Auth provider retries
 

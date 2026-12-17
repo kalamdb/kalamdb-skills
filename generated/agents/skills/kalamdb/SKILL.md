@@ -29,7 +29,7 @@ Router only. **Do not preload all references.**
 - Update this skill when user-facing CLI, SQL, SDK, or runbook behavior changes.
 - **Release 0.9.1:** install the CLI and server from that release together. Use a fresh data directory; do not reuse a pre-0.9 directory. Cohort and PGWire limits: [postgres.md](references/postgres.md).
 - **Postgres SQL:** `CREATE SCHEMA`, then `CREATE TABLE ... WITH (TYPE = 'USER'|'SHARED'|'STREAM')`. `CREATE USER TABLE` is rejected (`CREATE USER` creates an identity). Omitting `TYPE` defaults to SHARED. `CREATE NAMESPACE` remains an alias of `CREATE SCHEMA`. Guide: [postgres.md](references/postgres.md).
-- **USER vs SHARED:** default private data to `TYPE = 'USER'` (no `CREATE POLICY`, no fake `user_id`). Use `TYPE = 'SHARED'` only when several principals must see the same rows, and add `CREATE POLICY` in the same change. There is no `ACCESS_LEVEL`. Details: [rls-policies.md](references/rls-policies.md).
+- **USER vs SHARED:** default private data to `TYPE = 'USER'` (USER and STREAM support optional `CREATE POLICY` within a partition). Use `TYPE = 'SHARED'` only when several principals must see the same rows, and add `CREATE POLICY` in the same change. There is no `ACCESS_LEVEL`. Details: [rls-policies.md](references/rls-policies.md).
 - **Functions vs procedures:** return values use `CREATE FUNCTION ... RETURNS` and `SELECT`. Procedures use `CALL` and `OUT`/`INOUT` and cannot declare `RETURNS`.
 - **Schema sync:** edit `schema.sql`, then `kalam dev` (agents: `kalam dev --agent`). It diffs the baseline, maintains `_draft.sql`, applies numbered migrations, and runs `kalam schema gen`. There is no `kalam schema watch` or `kalam schema pull`. Do not use `kalam --watch-schema`. Details: [schema-sync.md](references/schema-sync.md).
 - **Template-first:** for new apps, pick the closest `kalam init --template` scaffold and extend it — do not build equivalent boilerplate from scratch when a template exists. Chat + agent apps: `--template chat-with-ai` or `react-ai-chat`. Catalog: [cli-templates.md](references/cli-templates.md).
@@ -63,7 +63,7 @@ Router only. **Do not preload all references.**
 | Indexes / `CREATE INDEX` | [indexes.md](references/indexes.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
 | `CREATE TYPE` / named types | [types.md](references/types.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
 | Server functions / `CREATE FUNCTION` / `CREATE PROCEDURE` | [server-functions.md](references/server-functions.md) | — | [server-functions.md](examples/server-functions.md) |
-| Shared tables / `CREATE POLICY` / RLS | [rls-policies.md](references/rls-policies.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
+| USER, STREAM and SHARED tables / `CREATE POLICY` / RLS | [rls-policies.md](references/rls-policies.md) | — | [sql-patterns.md](examples/sql-patterns.md) |
 | Auth / RBAC / JWT | [auth.md](references/auth.md) | — | — |
 | Server `server.toml` | [server-configuration.md](references/server-configuration.md) | — | [server-configuration.toml](examples/server-configuration.toml) |
 | REST / WebSocket protocol | [api-websocket.md](references/api-websocket.md) | — | — |

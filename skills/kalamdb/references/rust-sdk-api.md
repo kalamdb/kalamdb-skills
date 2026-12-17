@@ -79,6 +79,8 @@ SQL shape: `SELECT ... FROM ... WHERE ...` only (no `ORDER BY`/`LIMIT`).
 | Method | Description |
 |--------|-------------|
 | `connect().await` | Open WebSocket; basic→JWT exchange |
+| `notify_network_change(interfaces)?` | Publish an OS network observation to active shared and isolated sockets |
+| `network_notifier()` | Clone a lightweight callback handle for use outside a client lock |
 | `disconnect().await` | Close WebSocket |
 | `is_connected().await` | Ready (false during reconnect recovery) |
 | `subscriptions().await` | Active `SubscriptionInfo` list |
@@ -87,11 +89,33 @@ SQL shape: `SELECT ... FROM ... WHERE ...` only (no `ORDER BY`/`LIMIT`).
 
 Default `ws_lazy_connect`: first `live()` auto-connects.
 
+### Native network events
+
+Feed OS notifications once per client. The first usable route establishes the
+baseline. Duplicates and reordered names are ignored. With auto-reconnect
+enabled, a changed route interrupts a stalled socket or retry and resumes live
+subscriptions from acknowledged progress. The call returns whether it
+published a change. Recovery runs asynchronously.
+
+```rust
+let routes = client.network_notifier();
+routes.update(Some(vec!["wifi".into()]))?;
+routes.update(Some(vec![]))?; // Offline, suspend WebSocket dialing.
+routes.update(Some(vec!["mobile".into()]))?;
+routes.update(None)?; // Observer unavailable, restore normal socket policy.
+```
+
+Android and iOS `kalam_sync` sessions forward notifications automatically.
+Python hosts can call `client.notify_network_change(["mobile"])` synchronously.
+Other hosts must supply their own OS events. Keep normal heartbeats for silent
+outages where the OS reports no change.
+
 ## Auth HTTP (`native-sdk`)
 
 | Method | Description |
 |--------|-------------|
 | `login(user, password).await` | `/v1/api/auth/login` |
+| `exchange_oidc_token(token).await` | `/v1/api/auth/oidc/exchange-token` |
 | `refresh_access_token(token).await` | `/v1/api/auth/refresh` |
 
 ## Optional Server

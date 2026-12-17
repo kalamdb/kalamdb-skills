@@ -1,5 +1,7 @@
 # Dart Sync (`kalam_sync`)
 
+For current SQL results, see [WebSocket sync and SDK checkpoints](api-websocket.md#current-sql-results-over-websocket). Use a matching SDK and server build with `sync` support.
+
 Local-first Flutter runtime on `kalam_link`. Type: `Kalam`. Uses **Drift + SQLite** as the on-device cache. This is the Dart typed/ORM path — not `kalam_link` alone.
 
 **API tables:** [dart-sync-api.md](dart-sync-api.md) (open only when calling methods).
@@ -21,6 +23,14 @@ Import: `package:kalam_sync/kalam_sync.dart`.
 Starter: `kalam init --yes --languages dart --template simple-live` then `kalam schema gen --languages dart`.
 
 `kalam_sync` already depends on `kalam_link`. Do not add `sqflite`, Hive, or a second Drift `@DriftDatabase` for the same Kalam rows.
+
+## Flutter integration checklist
+
+1. Check `kalam --version`, `kalam doctor --json`, pubspec.lock and generated models. Prefer project KALAM.md. Never request passwords or open .env. A placeholder Dart file requires upgrading the CLI.
+2. Use `flutter pub add kalam_sync` in existing apps. Preserve app-owned database migrations, auth, state management and platform targets. Pair local sync and link builds. The mobile starter generates Users in its project namespace. Explicitly qualified tables can include a namespace prefix in their Dart names.
+3. On Android emulators use 10.0.2.2 for the host. Use a trusted reachable endpoint on physical devices. Never ship the local account. Refresh JWTs separately from push tokens, scope the session to the stable app user, and dispose it before switching.
+4. Use explicit subscriptions on 0.9.0. Verify availability before suggesting listener-managed queries or retry controls. Keep HTTP in executors and durable projection writes on the same Drift connection.
+5. Check failed and pending counts, disconnect and restart, verify convergence and no cross-account rows. Do not claim background completion from a snapshot marker. Job observation by ID is future work.
 
 ## When To Use
 
@@ -76,7 +86,7 @@ await Kalam.catchUp(
   subject: userId,
   namespace: 'app',
   authProvider: () async => Auth.jwt(await tokens.freshAccessToken()),
-  consumers: [todos.consumer(sql: 'SELECT * FROM app.todos')],
+  consumers: [todos.consumer()],
   rowLimit: 100,
 );
 ```

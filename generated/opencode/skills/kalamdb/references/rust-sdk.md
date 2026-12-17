@@ -1,5 +1,7 @@
 # Rust SDK
 
+For current SQL results, see [WebSocket sync and SDK checkpoints](api-websocket.md#current-sql-results-over-websocket). Use a matching SDK and server build with `sync` support.
+
 `kalam-client` — async Rust apps, services, workers. Type: `KalamLinkClient`.
 
 **API tables:** [rust-sdk-api.md](rust-sdk-api.md) (open only when calling methods).

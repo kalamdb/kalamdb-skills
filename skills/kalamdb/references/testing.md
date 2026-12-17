@@ -28,6 +28,7 @@ Use this file for test command selection, smoke/e2e expectations, nextest behavi
 ```bash
 cargo nextest run
 cd backend && cargo run --bin kalamdb-server
+# Admin UI: cargo run --bin kalamdb-server --features embedded-ui
 cd cli && cargo test --test smoke -- --nocapture
 cd /path/to/KalamDB && ./scripts/test-all.sh
 cd benchv2 && ./run-benchmarks.sh
@@ -36,7 +37,8 @@ cd benchv2 && ./run-benchmarks.sh
 CLI e2e guidance:
 
 ```bash
-cargo nextest run --features e2e-tests
+cargo nextest run --features kalamdb-server/e2e-tests
+# Dex OIDC: add kalam-cli-e2e/oidc,kalamdb-server/oidc (cli/run-tests.sh does this)
 cd cli && ./run-tests.sh --package kalam-cli --test oidc_cli_
 ```
 

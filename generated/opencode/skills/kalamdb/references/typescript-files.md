@@ -34,6 +34,8 @@ await db.insert(users).values({
 
 `kalamDriver()` detects upload values and routes to multipart `queryWithFiles()` automatically. Use the same `kalamFile(...)` value in `.onConflictDoUpdate().set()` when upserting FILE columns.
 
+Hand-authored `file()` columns accept `kalamFile()`, `File`, or `Blob`. Generated `kalam schema gen` FILE columns are typed as `PgCatalogFile`, so `kalamFile()` does not type-check on those columns. Put `sql.raw('FILE("upload")')` in `.values()` / `.set()` and pass the bytes to `queryWithFiles(client, builder, { upload })`.
+
 ## Upload with raw SQL (`queryWithFiles`)
 
 Use `FILE("placeholder")` in SQL. Map placeholders to `File | Blob` keys. Multipart part names are `file:<key>`.

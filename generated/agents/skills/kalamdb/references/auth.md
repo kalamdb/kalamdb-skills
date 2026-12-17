@@ -16,7 +16,7 @@ Use this file for authentication, authorization, bootstrap, cookies, JWT, OIDC, 
 - bcrypt for password hashing
 - JWT bearer tokens with HS256 for local auth
 - HTTP Basic auth only on the login exchange path
-- One configured OIDC provider through `[auth.oidc]`
+- One primary OIDC provider and optional mapped bearer issuers through `[auth.oidc]`
 - Roles: `user`, `service`, `dba`, `system`
 
 ## Role Hierarchy
@@ -39,7 +39,8 @@ Always verify elevated role claims against persisted local user state before pri
 - `POST /v1/api/auth/oidc/device/start` starts KalamDB-brokered OIDC device flow when enabled.
 - `POST /v1/api/auth/oidc/device/poll` polls brokered OIDC device flow and returns KalamDB tokens when authorized.
 - `POST /v1/api/auth/setup` is initial bootstrap only. It is localhost-only unless remote setup is explicitly allowed.
-- `GET /v1/api/auth/status` reports setup state.
+- The Admin UI HTML document sets `X-Kalam-Auth` to `setup` or `login`, and the same value in `<meta name="kalam-auth">`. Runtime config is inlined in that document. The page does not request `runtime-config.js` or setup status.
+- `GET /v1/api/auth/status` reports the same setup state for API clients. It does not allow remote setup.
 
 ## Password And JWT Rules
 
@@ -54,13 +55,23 @@ Always verify elevated role claims against persisted local user state before pri
 
 ## OIDC
 
-Canonical config uses `[auth]`, `[auth.local]`, and `[auth.oidc]`. KalamDB supports at most one OIDC provider per server. Any IdP such as Dex, Keycloak, Firebase, Okta, Auth0, or Entra ID is represented by its OIDC issuer.
+Canonical config uses `[auth]`, `[auth.local]`, and `[auth.oidc]`. Interactive login uses the primary provider. Any IdP such as Dex, Keycloak, Firebase, Okta, Auth0, or Entra ID is represented by its OIDC issuer.
 
 The Admin UI and CLI discover login policy with `GET /v1/api/auth/login-options`. Configure the external IdP redirect URI as `/ui/oauth/callback` for Admin UI browser login and `http://127.0.0.1:8787/callback` for CLI browser PKCE login. Browser flows send the authorization code to KalamDB through `/v1/api/auth/oidc/exchange-code`; direct no-browser device flow sends the provider ID token to `/v1/api/auth/oidc/exchange-token`. Clients should save KalamDB access and refresh tokens, not provider credentials.
 
 When `kalam login` runs from an interactive terminal, successful local and OIDC logins should continue directly into the SQL shell. If stdin or stdout is not a terminal, the command should keep the one-shot behavior and exit after printing login details so scripted callers do not block.
 
 OIDC validation uses the `openidconnect` crate for discovery, issuer/audience checks, signature verification, expiry checks, and device flow exchanges. Do not add custom JWKS fetch or provider-family branches for active auth.
+
+The default subject mode uses the verified Firebase UID (ID token `sub`) as the database owner when it is a valid KalamDB ID. A provider credential and a push registration token have different purposes.
+
+On builds supporting `[auth.oidc].mapped_user_ids`, opt in with `mapped_user_ids = true` and `auto_provision = false`. In this mode an administrator uses `CREATE USER 'app-123' WITH OIDC '{"issuer":"https://securetoken.google.com/example","subject":"firebase-123"}' ROLE user` for the configured issuer. Lookup requires the exact verified issuer and subject. No subject fallback or invitation matching. The internal ID owns the partition. Existing data stays in its original partition.
+
+In mapped mode, list each additional bearer issuer in `auth.jwt_trusted_issuers` and set `additional_issuers = { "https://id.example" = "client-id" }` under `[auth.oidc]`. Each issuer has its own verifier. Present the signed ID token directly. Internal exchange and brokered device sessions lack the external pair and are disabled in mapped mode. Local management credentials stay separate.
+
+Administrators replace the complete active set with `ALTER USER 'app-123' SET OIDC '{"revision":1,"links":[{"issuer":"https://securetoken.google.com/example","subject":"firebase-123"},{"issuer":"https://id.example","subject":"second"}]}'`. Prove both credentials before provisioning. Revisions increase per user. An older revision or conflicting set at the same revision fails. To revoke a link submit the remaining nonempty set with a newer revision. Expect mapped sockets for that owner to reconnect. Keep issuer configuration identical on every node.
+
+Default subject mode follows these rules.
 
 OIDC users use the authenticated `sub` claim directly as the KalamDB `user_id`. That same value appears in `system.users.user_id`, SQL identity, and PG extension `EXECUTE AS USER '<user_id>'` flows. Do not generate `u_oidc_`, `e_<hash>`, provider-family IDs, or legacy aliases.
 
