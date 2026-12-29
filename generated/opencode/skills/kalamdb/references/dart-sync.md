@@ -112,3 +112,13 @@ await Kalam.catchUp(
 Example: [examples/dart-sync.md](../examples/dart-sync.md).
 Repo example: `link/sdks/dart/sync/example`.
 
+
+## Verified mobile sessions and bounded reads
+
+These APIs require matching local versions of Link, its generated native libraries and Sync. Check the installed packages before using them.
+
+- Supply `verifySocket` to `KalamClient.connect` or `KalamLinkTransport.deferred` with a dynamic credential provider. The callback runs after authentication and before each restore, including automatic reconnect. Compare the server principal and role with the expected account. A null generation means the server provided no partition proof. Require separate server verification or fail closed. Never infer ownership from a cached subject.
+- `onSocketRejected(status, retryAllowed)` can return true to request one new provider credential after a 401. A 403 stops the handshake. Keep provider reads scoped to the active login and avoid logging credentials.
+- Under exclusive writer ownership, use `KalamSyncStore.bindVerifiedPartition` before attaching runners when a stable account key can be reassigned. A verified generation change isolates prior actions and resets old projection metadata. Rebuild application projections in the same transaction.
+- Use `KalamSchema.withBatch` for a bounded worker. `batch.syncOnce(consumers: independent, timeout: remaining)` pipelines up to eight reads by default (1–16), projects in declaration order, then closes the routes. Await each wave before requesting dependent data. Check `hasMore` and `timedOut` before publishing derived state. Use `pull` for serial reads with a strict row limit.
+- For atomic result replacements, `syncOnce` uses `rowLimit` as page size and stages intermediate pages in SQLite. Only a completed receipt can publish a replacement. Event replay retains its row limit and completion barrier. These operations use existing per-feed frames over a shared socket.
